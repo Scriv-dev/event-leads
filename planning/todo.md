@@ -1,0 +1,37 @@
+# To do before we build
+
+Tick items off as they're done (`- [x]`). Do them roughly in order: each stage feeds the next.
+
+## 1. Talk to hire companies (most important)
+
+- [ ] Pick 10–15 hire companies to contact from the lead lists: [`sheffield_leads.csv`](../sheffield_leads.csv), [`maltby_leads.csv`](../maltby_leads.csv) and [`leads.csv`](../leads.csv)
+- [ ] Find out which booking system each one uses now. A footer saying "powered by" or a `bookingonline.co.uk` address means BCN.
+- [ ] Have 5+ conversations using [customer-interviews.md](customer-interviews.md)
+- [ ] Write up what they said: what annoys them, what they'd pay, and would they switch?
+- [ ] Find 2–3 who'd try an early version for free or cheap
+
+## 2. Decide what we're building
+
+- [ ] Answer the questions in [decisions.md](decisions.md)
+- [ ] Cut [features.md](features.md) down to a first version we could build in about 6–8 weeks
+- [ ] Sketch the main screens on paper or as simple mock-ups. Three to start: the parent's booking page, the hire company's diary, and the hire company's settings.
+
+## 3. Check the legal and safety side
+
+- [ ] Ask PIPA whether a booking system may hold each hire company's PIPA API key to check safety tests automatically
+- [ ] Read the CMA's price guidance (CMA209) on showing delivery in the headline price
+- [ ] Get a template for terms and conditions checked by someone who knows consumer law: deposits, weather cancellations, damage
+- [ ] Plan cookie consent and the privacy policy, covering UK GDPR and PECR
+- [ ] Check the VAT rules for deposits and delivery charges
+
+## 4. Business setup
+
+- [ ] Choose a name and check that the domain and company name are free
+- [ ] Decide on our pricing (see [decisions.md](decisions.md))
+- [ ] Open a Stripe account in test mode to try out the deposit and balance flow
+- [ ] Decide who builds what, and on what timeline
+
+## 5. Then build the prototype
+
+- [ ] A clickable parent booking page, with the full price worked out from the postcode and a Stripe deposit in test mode
+- [ ] Show it to the hire companies from stage 1
