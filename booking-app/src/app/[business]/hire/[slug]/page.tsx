@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookingForm } from "@/components/BookingForm";
+import { ProductImage } from "@/components/ProductImage";
 import { getDb } from "@/lib/db";
 import { parsePostcode } from "@/lib/postcode";
 import { quote } from "@/lib/pricing";
@@ -45,12 +46,17 @@ export default async function ProductPage({
       <p>
         <Link href={`${base}/hire?postcode=${encodeURIComponent(pc.full)}`}>← Back to all inflatables</Link>
       </p>
+      <div className="product-intro">
+        <ProductImage base={base} product={product} />
+        <div>
       <h1>{product.name}</h1>
       <p className="hint">
         {product.size_text} · {product.suitable_for}
         {product.pipa_tag ? ` · Safety tested (PIPA tag ${product.pipa_tag})` : ""}
       </p>
       <p>{product.description}</p>
+        </div>
+      </div>
       <BookingForm
         base={base}
         product={{ id: product.id, slug: product.slug, name: product.name, indoorOk: Boolean(product.indoor_ok) }}

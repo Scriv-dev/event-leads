@@ -45,6 +45,7 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 - [x] Stripe Connect sign-up flow so hire companies connect their own Stripe account (needs real Stripe test keys to try for real)
 - [x] Forgotten-password reset for hire companies
 - [x] Hire companies' own domains (e.g. www.creamcastles.co.uk)
+- [x] Five website templates, with each company's own colour, logo, headline and photos
 - [ ] Choose hosting (UK or EU data centre) and put it online
 - [ ] Show it to hire companies
 - [x] AI help chat for hire companies: answers how-to questions, alerts the platform owner immediately about bookings or money

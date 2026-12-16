@@ -4,12 +4,13 @@ import { logoutAction } from "@/app/[business]/admin/actions";
 const PAGES = [
   { path: "", label: "Diary" },
   { path: "/setup", label: "Products, areas and settings" },
+  { path: "/look", label: "Website look" },
   { path: "/messages", label: "Emails and texts" },
   { path: "/payments", label: "Card payments" },
   { path: "/help", label: "Help" },
 ];
 
-export function AdminNav({ slug, current }: { slug: string; current: "" | "/setup" | "/messages" | "/payments" | "/help" }) {
+export function AdminNav({ slug, current }: { slug: string; current: "" | "/setup" | "/look" | "/messages" | "/payments" | "/help" }) {
   return (
     <nav className="admin-nav" aria-label="Admin">
       {PAGES.map((p) =>

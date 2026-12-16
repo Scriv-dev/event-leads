@@ -37,7 +37,7 @@ cd booking-app
 npm install
 cp .env.example .env.local   # set ADMIN_PASSWORD and PLATFORM_PASSWORD; Stripe keys optional
 npm run dev                  # http://localhost:3000, demo company at /demo
-npm test                     # 58 tests: pricing, dates, double bookings, several inflatables, extras and packages, messages, daily job, separate companies, password reset, own domains, help chat
+npm test                     # 63 tests: pricing, dates, double bookings, several inflatables, templates and uploads, extras and packages, messages, daily job, separate companies, password reset, own domains, help chat
 ```
 
 The first time it runs, it creates a demo company at `/demo` with four inflatables and three South Yorkshire delivery areas. The database is a single file at `data/app.db`; delete it to start again. A database from the earlier single-company version must be deleted.
@@ -47,6 +47,8 @@ With `ROOT_DOMAIN=example.co.uk`, each company is also served at its own subdoma
 **Own domains**: on `/platform`, set a company's own domain (e.g. `www.creamcastles.co.uk`). Once their domain's DNS points at this server, it shows their booking site.
 
 **Card payments (Stripe Connect)**: each hire company clicks *Connect with Stripe* on their Card payments page, signs up with Stripe, and deposits then go straight into their own account. Set `PLATFORM_FEE_PENCE` to keep a fee from each deposit. In production, card bookings are refused until the company has connected.
+
+**Website templates**: on *Website look*, each hire company picks one of five templates (Splash, Fresh, Midnight, Pastel, Carnival), sets its own colour, headline and "about us" text, and uploads a logo. Photos for each inflatable are uploaded on *Products, areas and settings*; until then the site shows drawings in the company's colours. Uploads are checked to be real images (no SVG) and capped at 3 MB. Screenshots 16-21.
 
 **Several inflatables in one booking**: on any inflatable's page, customers can tick "Add another inflatable" to have more delivered on the same day for one delivery charge. Each one is checked for availability and safety tests, and counts as booked for that day.
 
@@ -84,4 +86,4 @@ All styling is in [`src/app/globals.css`](src/app/globals.css). Colours, fonts a
 
 ## Screenshots
 
-`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, mobile, emails and texts, the platform page, a company’s admin, the card payments page, the help chat, the support inbox, extras and packages, and several inflatables in one booking.
+`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, mobile, emails and texts, the platform page, a company’s admin, the card payments page, the help chat, the support inbox, extras and packages, several inflatables in one booking, the five templates and the website look page.

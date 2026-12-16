@@ -17,7 +17,7 @@ function safetyBadge(p: Product) {
 
 function ProductForm({ p, slug }: { p?: Product; slug: string }) {
   return (
-    <form action={saveProductAction} className="card" style={{ marginBottom: "1rem" }}>
+    <form action={saveProductAction} className="card" style={{ marginBottom: "1rem" }} encType="multipart/form-data">
       <input type="hidden" name="id" value={p?.id ?? ""} />
       <input type="hidden" name="business" value={slug} />
       <h3>{p ? p.name : "Add an inflatable"} {p && safetyBadge(p)}</h3>
@@ -31,6 +31,15 @@ function ProductForm({ p, slug }: { p?: Product; slug: string }) {
         <div className="field"><label htmlFor={`e${p?.id}`}>PIPA test expiry</label><input id={`e${p?.id}`} name="pipa_expiry" type="date" defaultValue={p?.pipa_expiry ?? ""} /></div>
       </div>
       <div className="field"><label htmlFor={`d${p?.id}`}>Description</label><textarea id={`d${p?.id}`} name="description" rows={2} defaultValue={p?.description} /></div>
+      <div className="field">
+        <label htmlFor={`ph${p?.id}`}>Photo <span className="hint">(JPG, PNG or WebP, up to 3 MB. A wide photo works best.)</span></label>
+        {p?.image_id && (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={`/${slug}/img/${p.image_id}`} alt="" style={{ maxWidth: 220, borderRadius: 8 }} />
+        )}
+        <input id={`ph${p?.id}`} name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif" />
+        {p?.image_id && <label className="check"><input type="checkbox" name="remove_photo" /> Remove photo</label>}
+      </div>
       <label className="check"><input type="checkbox" name="indoor_ok" defaultChecked={Boolean(p?.indoor_ok)} /> Can be used indoors</label>
       <label className="check"><input type="checkbox" name="active" defaultChecked={p ? Boolean(p.active) : true} /> Show on the website</label>
       <button className="btn btn-small" type="submit">{p ? "Save" : "Add"}</button>
@@ -124,8 +133,15 @@ function BundleForm({ b, slug, products, extras }: { b?: Bundle; slug: string; p
   );
 }
 
-export default async function SetupPage({ params }: { params: Promise<{ business: string }> }) {
+export default async function SetupPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ business: string }>;
+  searchParams: Promise<{ photo_error?: string }>;
+}) {
   const s = await requireAdmin((await params).business);
+  const { photo_error } = await searchParams;
   const db = getDb();
   const products = listProducts(db, s.id, { includeInactive: true });
   const extras = listExtras(db, s.id, { includeInactive: true });
@@ -133,6 +149,7 @@ export default async function SetupPage({ params }: { params: Promise<{ business
   return (
     <>
       <AdminNav slug={s.slug} current="/setup" />
+      {photo_error && <p className="notice notice-error" role="alert">{photo_error}</p>}
 
       <h1>Inflatables</h1>
       <p className="hint">Inflatables whose PIPA test will have run out can&apos;t be booked for that date.</p>

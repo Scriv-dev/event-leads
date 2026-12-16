@@ -11,6 +11,11 @@ export type Business = {
   stripe_account_id: string | null;
   custom_domain: string | null;
   session_version: number;
+  theme: string;
+  brand_color: string | null;
+  tagline: string;
+  about_text: string;
+  logo_image_id: number | null;
   vat_registered: number;
   vat_rate_percent: number;
   deposit_percent: number;
@@ -41,6 +46,7 @@ export type Product = {
   pipa_tag: string;
   pipa_expiry: string | null;
   active: number;
+  image_id: number | null;
 };
 
 export type Zone = {

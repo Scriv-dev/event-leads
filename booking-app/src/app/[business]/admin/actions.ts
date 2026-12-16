@@ -15,6 +15,8 @@ import { completeReset, requestReset, setPassword } from "@/lib/passwords";
 import { requireAdmin } from "@/lib/tenant";
 import { startConnectOnboarding, stripeEnabled } from "@/lib/stripe";
 import { askSupport, MAX_MESSAGE_LENGTH } from "@/lib/support";
+import { saveUpload } from "@/lib/images";
+import { isHexColor, THEME_IDS, type ThemeId } from "@/lib/themes";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string, fallback = 0) => {
@@ -80,8 +82,11 @@ export async function saveProductAction(f: FormData) {
     text(f, "pipa_expiry") || null,
     f.get("active") === "on" ? 1 : 0,
   ];
+  const photo = await saveUpload(db, business.id, f.get("photo"));
+  if (photo && "error" in photo) redirect(`/${business.slug}/admin/setup?photo_error=${encodeURIComponent(photo.error)}`);
   const existing = id ? getProduct(db, id) : undefined;
-  if (existing && existing.business_id === business.id) {
+  let productId = existing && existing.business_id === business.id ? existing.id : 0;
+  if (productId) {
     db.prepare(
       `UPDATE products SET name=?, description=?, price_pence=?, quantity=?, size_text=?, suitable_for=?, indoor_ok=?,
        pipa_tag=?, pipa_expiry=?, active=? WHERE id=? AND business_id=?`,
@@ -91,12 +96,22 @@ export async function saveProductAction(f: FormData) {
     for (let i = 2; db.prepare("SELECT 1 FROM products WHERE business_id = ? AND slug = ?").get(business.id, unique); i++) {
       unique = `${slug}-${i}`;
     }
-    db.prepare(
-      `INSERT INTO products (name, description, price_pence, quantity, size_text, suitable_for, indoor_ok, pipa_tag,
-       pipa_expiry, active, slug, business_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(...values, unique, business.id);
+    productId = Number(
+      db
+        .prepare(
+          `INSERT INTO products (name, description, price_pence, quantity, size_text, suitable_for, indoor_ok, pipa_tag,
+           pipa_expiry, active, slug, business_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+        )
+        .run(...values, unique, business.id).lastInsertRowid,
+    );
+  }
+  if (productId && photo && "id" in photo) {
+    db.prepare("UPDATE products SET image_id = ? WHERE id = ? AND business_id = ?").run(photo.id, productId, business.id);
+  } else if (productId && f.get("remove_photo") === "on") {
+    db.prepare("UPDATE products SET image_id = NULL WHERE id = ? AND business_id = ?").run(productId, business.id);
   }
   revalidatePath(`/${business.slug}/admin/setup`);
+  revalidatePath(`/${business.slug}`);
 }
 
 export async function saveZoneAction(f: FormData) {
@@ -276,4 +291,29 @@ export async function saveBundleAction(f: FormData) {
     for (const e of extraIds) add.run(bundleId, e);
   })();
   revalidatePath(`/${business.slug}/admin/setup`);
+}
+
+export async function saveLookAction(f: FormData) {
+  const business = await requireAdmin(text(f, "business"));
+  const db = getDb();
+  const back = `/${business.slug}/admin/look`;
+  const theme = text(f, "theme");
+  if (!THEME_IDS.includes(theme as ThemeId)) redirect(`${back}?error=${encodeURIComponent("Please choose a template.")}`);
+  const color = text(f, "brand_color");
+  const brandColor = f.get("use_template_colour") === "on" || !isHexColor(color) ? null : color.toLowerCase();
+  const logo = await saveUpload(db, business.id, f.get("logo"));
+  if (logo && "error" in logo) redirect(`${back}?error=${encodeURIComponent(logo.error)}`);
+  let logoId = business.logo_image_id;
+  if (logo && "id" in logo) logoId = logo.id;
+  else if (f.get("remove_logo") === "on") logoId = null;
+  db.prepare("UPDATE businesses SET theme = ?, brand_color = ?, tagline = ?, about_text = ?, logo_image_id = ? WHERE id = ?").run(
+    theme,
+    brandColor,
+    text(f, "tagline").slice(0, 120),
+    text(f, "about_text").slice(0, 2000),
+    logoId,
+    business.id,
+  );
+  revalidatePath(`/${business.slug}`, "layout");
+  redirect(`${back}?saved=1`);
 }

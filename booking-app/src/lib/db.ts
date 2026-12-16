@@ -110,6 +110,15 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_business ON messages(business_id, id);
 
+-- Photos and logos uploaded by hire companies.
+CREATE TABLE IF NOT EXISTS images (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES businesses(id),
+  mime TEXT NOT NULL,
+  data BLOB NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+
 -- Add-ons a customer can tick when booking (generator, safety mats, popcorn machine...).
 -- quantity = how many the company owns (0 = no limit, e.g. party bags). One booking can take up to max_per_booking.
 CREATE TABLE IF NOT EXISTS extras (
@@ -204,6 +213,11 @@ export function seedDemoBusiness(db: DB, slug: string, name: string, adminPasswo
   product.run(id, "superhero-castle", "Superhero Castle", "Bright castle with a superhero theme and covered roof.", 7500, 2, "12ft x 15ft", "Ages 3-10", 1, "DEMO-0002", "2027-03-31");
   product.run(id, "assault-course", "30ft Assault Course", "Race your friends through tunnels, pop-ups and a slide.", 15000, 1, "30ft x 10ft", "Ages 5+ and adults", 0, "DEMO-0003", "2027-01-15");
   product.run(id, "toddler-soft-play", "Toddler Soft Play Set", "Soft play shapes and a small ball pond.", 6000, 3, "3m x 3m", "Ages 0-4", 1, "", null);
+  db.prepare("UPDATE businesses SET tagline = ?, about_text = ? WHERE id = ?").run(
+    "Bouncy castles and party inflatables, delivered across South Yorkshire",
+    "Family-run and fully insured. Every inflatable is PIPA safety tested, cleaned after every hire, and set up by our own team.",
+    id,
+  );
   const extra = db.prepare("INSERT INTO extras (business_id, name, description, price_pence, quantity, max_per_booking) VALUES (?, ?, ?, ?, ?, ?)");
   const generator = extra.run(id, "Petrol generator", "For parties with no power socket within 25 metres.", 3500, 2, 1).lastInsertRowid;
   extra.run(id, "Safety crash mats", "Extra soft mats along the front.", 1000, 4, 1);
@@ -230,6 +244,12 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ["businesses", "custom_domain", "TEXT"],
   ["businesses", "session_version", "INTEGER NOT NULL DEFAULT 1"],
   ["bookings", "bundle_id", "INTEGER"],
+  ["businesses", "theme", "TEXT NOT NULL DEFAULT 'splash'"],
+  ["businesses", "brand_color", "TEXT"],
+  ["businesses", "tagline", "TEXT NOT NULL DEFAULT ''"],
+  ["businesses", "about_text", "TEXT NOT NULL DEFAULT ''"],
+  ["businesses", "logo_image_id", "INTEGER"],
+  ["products", "image_id", "INTEGER"],
   ["bookings", "discount_pence", "INTEGER NOT NULL DEFAULT 0"],
 ];
 
@@ -256,8 +276,9 @@ export function openDb(file: string, opts: { seedDemo?: boolean } = {}): DB {
   if (oldPrototype) {
     throw new Error(`${file} is from the single-company prototype. Delete it and restart to create a fresh database.`);
   }
-  migrate(db);
+  migrate(db); // old databases: add new columns before the schema's indexes use them
   db.exec(SCHEMA);
+  migrate(db); // new databases: tables were just created from SCHEMA, add the later columns
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS businesses_custom_domain ON businesses(custom_domain)");
 
   const empty = !db.prepare("SELECT 1 FROM businesses LIMIT 1").get();
