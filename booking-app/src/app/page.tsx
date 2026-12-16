@@ -1,11 +1,19 @@
-import { PostcodeForm } from "@/components/PostcodeForm";
+import Link from "next/link";
 
-export default function Home() {
+// The platform's own front page. Each hire company lives at its own address, e.g. /demo.
+export default function PlatformHome() {
   return (
-    <div className="hero">
-      <h1>Bouncy castles delivered to your party</h1>
-      <p>Enter your postcode to see live availability and the full price, with delivery included. No surprise fees at checkout.</p>
-      <PostcodeForm />
-    </div>
+    <main className="container">
+      <div className="hero">
+        <h1>Online booking for bouncy castle hire companies</h1>
+        <p>
+          Live availability, prices with delivery included, deposits that collect their own balance, and safety tests
+          tracked for you.
+        </p>
+        <p>
+          <Link className="btn" href="/demo">See the demo company</Link>
+        </p>
+      </div>
+    </main>
   );
 }

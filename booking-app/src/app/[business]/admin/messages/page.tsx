@@ -1,6 +1,7 @@
-import Link from "next/link";
+import { AdminNav } from "@/components/AdminNav";
 import { getDb } from "@/lib/db";
 import { emailEnabled, listMessages, smsEnabled } from "@/lib/notify";
+import { requireAdmin } from "@/lib/tenant";
 
 const KIND: Record<string, string> = {
   confirmation: "Booking confirmation",
@@ -10,15 +11,12 @@ const KIND: Record<string, string> = {
   balance_link: "Balance: customer must confirm",
 };
 
-export default function MessagesPage() {
-  const messages = listMessages(getDb());
+export default async function MessagesPage({ params }: { params: Promise<{ business: string }> }) {
+  const business = await requireAdmin((await params).business);
+  const messages = listMessages(getDb(), business.id);
   return (
     <>
-      <nav className="admin-nav">
-        <Link href="/admin">Diary</Link>
-        <Link href="/admin/setup">Products, areas and settings</Link>
-        <strong>Emails and texts</strong>
-      </nav>
+      <AdminNav slug={business.slug} current="/messages" />
       <h1>Emails and texts</h1>
       {(!emailEnabled() || !smsEnabled()) && (
         <p className="notice notice-warn">

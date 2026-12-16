@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach } from "vitest";
 import { openDb, type DB } from "@/lib/db";
 import { parsePostcode } from "@/lib/postcode";
 import { depositFor, quote, vatIncluded } from "@/lib/pricing";
-import { getProductBySlug, getSettings, findZoneForOutward } from "@/lib/store";
+import { getProductBySlug, getBusinessBySlug, findZoneForOutward, type Business } from "@/lib/store";
 import {
   bookedCount,
   checkDate,
@@ -15,12 +15,15 @@ import {
 const NOW = new Date("2026-12-16T12:00:00Z");
 
 let db: DB;
+let biz: Business;
 beforeEach(() => {
+  process.env.ADMIN_PASSWORD = "test-password";
   db = openDb(":memory:");
+  biz = getBusinessBySlug(db, "demo")!;
 });
 
 function input(overrides: Partial<BookingInput> = {}): BookingInput {
-  const p = getProductBySlug(db, "princess-castle")!;
+  const p = getProductBySlug(db, biz.id, "princess-castle")!;
   return {
     productId: p.id,
     date: "2027-05-15",
@@ -55,9 +58,9 @@ describe("postcodes", () => {
 
 describe("pricing", () => {
   it("includes delivery and VAT in the price shown", () => {
-    const settings = getSettings(db);
-    const p = getProductBySlug(db, "assault-course")!; // £150
-    const zone = findZoneForOutward(db, "S66"); // £15 delivery
+    const settings = biz;
+    const p = getProductBySlug(db, biz.id, "assault-course")!; // £150
+    const zone = findZoneForOutward(db, biz.id, "S66"); // £15 delivery
     const q = quote(p, zone, settings);
     expect(q).toMatchObject({ ok: true, itemsPence: 15000, deliveryPence: 1500, totalPence: 16500 });
     if (q.ok) {
@@ -66,10 +69,10 @@ describe("pricing", () => {
     }
   });
   it("refuses areas we don't deliver to, and orders under the area minimum", () => {
-    const settings = getSettings(db);
-    const soft = getProductBySlug(db, "toddler-soft-play")!; // £60
-    expect(quote(soft, findZoneForOutward(db, "LS1"), settings)).toEqual({ ok: false, reason: "no_zone" });
-    expect(quote(soft, findZoneForOutward(db, "S66"), settings)).toMatchObject({ ok: false, reason: "below_minimum" });
+    const settings = biz;
+    const soft = getProductBySlug(db, biz.id, "toddler-soft-play")!; // £60
+    expect(quote(soft, findZoneForOutward(db, biz.id, "LS1"), settings)).toEqual({ ok: false, reason: "no_zone" });
+    expect(quote(soft, findZoneForOutward(db, biz.id, "S66"), settings)).toMatchObject({ ok: false, reason: "below_minimum" });
   });
   it("works out deposits with a minimum and never more than the total", () => {
     expect(depositFor(10000, { deposit_percent: 25, deposit_min_pence: 2500 })).toBe(2500);
@@ -93,59 +96,59 @@ describe("dates", () => {
 
 describe("bookings", () => {
   it("never double-books the last one on a date", () => {
-    const first = createBooking(db, input(), "simulated", NOW);
+    const first = createBooking(db, biz.id, input(), "simulated", NOW);
     expect(first.ok).toBe(true);
-    const second = createBooking(db, input({ email: "other@example.com" }), "simulated", NOW);
+    const second = createBooking(db, biz.id, input({ email: "other@example.com" }), "simulated", NOW);
     expect(second).toMatchObject({ ok: false, field: "date" });
   });
 
   it("allows as many bookings as there are units", () => {
-    const hero = getProductBySlug(db, "superhero-castle")!; // quantity 2
-    expect(createBooking(db, input({ productId: hero.id, date: "2027-03-06" }), "simulated", NOW).ok).toBe(true);
-    expect(createBooking(db, input({ productId: hero.id, date: "2027-03-06" }), "simulated", NOW).ok).toBe(true);
-    expect(createBooking(db, input({ productId: hero.id, date: "2027-03-06" }), "simulated", NOW).ok).toBe(false);
+    const hero = getProductBySlug(db, biz.id, "superhero-castle")!; // quantity 2
+    expect(createBooking(db, biz.id, input({ productId: hero.id, date: "2027-03-06" }), "simulated", NOW).ok).toBe(true);
+    expect(createBooking(db, biz.id, input({ productId: hero.id, date: "2027-03-06" }), "simulated", NOW).ok).toBe(true);
+    expect(createBooking(db, biz.id, input({ productId: hero.id, date: "2027-03-06" }), "simulated", NOW).ok).toBe(false);
   });
 
   it("frees the date when an unpaid hold runs out", () => {
-    const r = createBooking(db, input(), "simulated", NOW);
+    const r = createBooking(db, biz.id, input(), "simulated", NOW);
     expect(r.ok).toBe(true);
     const later = new Date(NOW.getTime() + 31 * 60_000);
-    expect(bookedCount(db, getProductBySlug(db, "princess-castle")!.id, "2027-05-15", later)).toBe(0);
-    expect(createBooking(db, input(), "simulated", later).ok).toBe(true);
+    expect(bookedCount(db, getProductBySlug(db, biz.id, "princess-castle")!.id, "2027-05-15", later)).toBe(0);
+    expect(createBooking(db, biz.id, input(), "simulated", later).ok).toBe(true);
   });
 
   it("keeps the date once the deposit is paid", () => {
-    const r = createBooking(db, input(), "simulated", NOW);
+    const r = createBooking(db, biz.id, input(), "simulated", NOW);
     if (!r.ok) throw new Error(r.error);
     confirmBooking(db, r.booking.ref, { amountPence: r.booking.deposit_pence });
     const later = new Date(NOW.getTime() + 24 * 3600_000);
-    expect(createBooking(db, input(), "simulated", later).ok).toBe(false);
+    expect(createBooking(db, biz.id, input(), "simulated", later).ok).toBe(false);
   });
 
   it("stores the all-in price on the booking", () => {
-    const r = createBooking(db, input(), "simulated", NOW);
+    const r = createBooking(db, biz.id, input(), "simulated", NOW);
     if (!r.ok) throw new Error(r.error);
     expect(r.booking).toMatchObject({ items_pence: 7500, delivery_pence: 1500, total_pence: 9000, postcode: "S66 8AB" });
   });
 
   it("won't book an inflatable past its safety test expiry", () => {
-    const p = getProductBySlug(db, "assault-course")!; // PIPA expiry 2027-01-15
-    expect(createBooking(db, input({ productId: p.id, date: "2027-02-01" }), "simulated", NOW)).toMatchObject({ ok: false });
+    const p = getProductBySlug(db, biz.id, "assault-course")!; // PIPA expiry 2027-01-15
+    expect(createBooking(db, biz.id, input({ productId: p.id, date: "2027-02-01" }), "simulated", NOW)).toMatchObject({ ok: false });
     const days = monthAvailability(db, p, "2027-01", NOW);
     expect(days.find((d) => d.date === "2027-01-14")?.available).toBe(true);
     expect(days.find((d) => d.date === "2027-01-16")?.reason).toBe("safety");
   });
 
   it("checks the hire agreement is filled in and signed", () => {
-    expect(createBooking(db, input({ agreedTerms: false }), "simulated", NOW)).toMatchObject({ ok: false, field: "agreedTerms" });
-    expect(createBooking(db, input({ signedName: "Someone Else" }), "simulated", NOW)).toMatchObject({ ok: false, field: "signedName" });
-    expect(createBooking(db, input({ postcode: "S66" }), "simulated", NOW)).toMatchObject({ ok: false, field: "postcode" });
-    expect(createBooking(db, input({ postcode: "LS1 1AA" }), "simulated", NOW)).toMatchObject({ ok: false, field: "postcode" });
+    expect(createBooking(db, biz.id, input({ agreedTerms: false }), "simulated", NOW)).toMatchObject({ ok: false, field: "agreedTerms" });
+    expect(createBooking(db, biz.id, input({ signedName: "Someone Else" }), "simulated", NOW)).toMatchObject({ ok: false, field: "signedName" });
+    expect(createBooking(db, biz.id, input({ postcode: "S66" }), "simulated", NOW)).toMatchObject({ ok: false, field: "postcode" });
+    expect(createBooking(db, biz.id, input({ postcode: "LS1 1AA" }), "simulated", NOW)).toMatchObject({ ok: false, field: "postcode" });
   });
 
   it("greys out booked dates in the calendar", () => {
-    createBooking(db, input(), "simulated", NOW);
-    const p = getProductBySlug(db, "princess-castle")!;
+    createBooking(db, biz.id, input(), "simulated", NOW);
+    const p = getProductBySlug(db, biz.id, "princess-castle")!;
     const day = monthAvailability(db, p, "2027-05", NOW).find((d) => d.date === "2027-05-15");
     expect(day).toEqual({ date: "2027-05-15", available: false, reason: "booked" });
   });

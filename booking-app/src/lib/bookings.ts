@@ -6,8 +6,8 @@ import {
   type Booking,
   type Product,
   findZoneForOutward,
+  getBusiness,
   getProduct,
-  getSettings,
 } from "./store";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -119,12 +119,15 @@ function validate(input: BookingInput): { error: string; field: string } | null 
  */
 export function createBooking(
   db: DB,
+  businessId: number,
   input: BookingInput,
   paymentMode: "stripe" | "simulated",
   now = new Date(),
 ): CreateResult {
   const product = getProduct(db, input.productId);
-  if (!product || !product.active) return { ok: false, error: "That item isn't available to book." };
+  if (!product || !product.active || product.business_id !== businessId) {
+    return { ok: false, error: "That item isn't available to book." };
+  }
 
   const dateProblem = checkDate(input.date, now);
   if (dateProblem) return { ok: false, error: DATE_PROBLEM_TEXT[dateProblem], field: "date" };
@@ -137,8 +140,8 @@ export function createBooking(
   const invalid = validate(input);
   if (invalid) return { ok: false, ...invalid };
 
-  const settings = getSettings(db);
-  const zone = findZoneForOutward(db, pc.outward);
+  const settings = getBusiness(db, businessId)!;
+  const zone = findZoneForOutward(db, businessId, pc.outward);
   const q = quote(product, zone, settings);
   if (!q.ok) {
     return {
@@ -159,11 +162,12 @@ export function createBooking(
     }
     const ref = newRef();
     db.prepare(
-      `INSERT INTO bookings (ref, product_id, event_date, status, hold_expires_at, customer_name, customer_email,
+      `INSERT INTO bookings (business_id, ref, product_id, event_date, status, hold_expires_at, customer_name, customer_email,
         customer_phone, address_line, postcode, zone_id, surface, site_checks, signed_name, marketing_opt_in,
         items_pence, delivery_pence, total_pence, vat_pence, deposit_pence, paid_pence, payment_mode)
-       VALUES (?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
     ).run(
+      businessId,
       ref,
       product.id,
       input.date,

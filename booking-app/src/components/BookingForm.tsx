@@ -21,6 +21,7 @@ function prettyDate(iso: string) {
 }
 
 export function BookingForm(props: {
+  base: string;
   product: { id: number; slug: string; name: string; indoorOk: boolean };
   postcode: string;
   hasFullPostcode: boolean;
@@ -40,14 +41,14 @@ export function BookingForm(props: {
   useEffect(() => {
     let live = true;
     setDays(null);
-    fetch(`/api/availability?product=${product.id}&month=${month}`)
+    fetch(`${props.base}/api/availability?product=${product.id}&month=${month}`)
       .then((r) => r.json())
       .then((d) => live && setDays(d.days))
       .catch(() => live && setDays([]));
     return () => {
       live = false;
     };
-  }, [month, product.id, refresh]);
+  }, [month, product.id, refresh, props.base]);
 
   const leadingBlanks = useMemo(() => {
     const [y, m] = month.split("-").map(Number);
@@ -64,7 +65,7 @@ export function BookingForm(props: {
     const f = new FormData(e.currentTarget);
     setSubmitting(true);
     try {
-      const res = await fetch("/api/bookings", {
+      const res = await fetch(`${props.base}/api/bookings`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -230,7 +231,7 @@ export function BookingForm(props: {
             <input type="checkbox" name="agreedTerms" />
             <span>
               I&apos;ve read and agree to the{" "}
-              <a href="/terms" target="_blank" rel="noreferrer">
+              <a href={`${props.base}/terms`} target="_blank" rel="noreferrer">
                 hire terms
               </a>
               , including adult supervision at all times and not using it in high winds.

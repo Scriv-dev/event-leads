@@ -1,11 +1,10 @@
-import { getDb } from "@/lib/db";
 import { formatGBP } from "@/lib/money";
-import { getSettings } from "@/lib/store";
+import { loadBusiness } from "@/lib/tenant";
 
 // Hire terms built from the hire company's settings, so the wording always matches what the system does.
 // This is a starting template, not legal advice: get it checked before real use.
-export default function TermsPage() {
-  const s = getSettings(getDb());
+export default async function TermsPage({ params }: { params: Promise<{ business: string }> }) {
+  const s = loadBusiness((await params).business);
   const weather =
     s.weather_policy === "full_refund"
       ? "you get a full refund, including your deposit"

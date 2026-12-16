@@ -4,25 +4,27 @@ import { BookingForm } from "@/components/BookingForm";
 import { getDb } from "@/lib/db";
 import { parsePostcode } from "@/lib/postcode";
 import { quote } from "@/lib/pricing";
-import { findZoneForOutward, getProductBySlug, getSettings } from "@/lib/store";
+import { findZoneForOutward, getProductBySlug } from "@/lib/store";
+import { loadBusiness } from "@/lib/tenant";
 import { stripeEnabled } from "@/lib/stripe";
 
 export default async function ProductPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ slug: string }>;
+  params: Promise<{ business: string; slug: string }>;
   searchParams: Promise<{ postcode?: string }>;
 }) {
-  const { slug } = await params;
+  const { business: businessSlug, slug } = await params;
+  const settings = loadBusiness(businessSlug);
+  const base = `/${settings.slug}`;
   const { postcode = "" } = await searchParams;
   const db = getDb();
-  const product = getProductBySlug(db, slug);
+  const product = getProductBySlug(db, settings.id, slug);
   if (!product) notFound();
 
-  const settings = getSettings(db);
   const pc = parsePostcode(postcode);
-  const zone = pc ? findZoneForOutward(db, pc.outward) : undefined;
+  const zone = pc ? findZoneForOutward(db, settings.id, pc.outward) : undefined;
   const q = quote(product, zone, settings);
 
   if (!pc || !q.ok) {
@@ -30,7 +32,7 @@ export default async function ProductPage({
       <>
         <h1>{product.name}</h1>
         <p>
-          Enter your postcode first so we can show the full price with delivery. <Link href="/">Check your postcode</Link>
+          Enter your postcode first so we can show the full price with delivery. <Link href={base}>Check your postcode</Link>
         </p>
       </>
     );
@@ -39,7 +41,7 @@ export default async function ProductPage({
   return (
     <>
       <p>
-        <Link href={`/hire?postcode=${encodeURIComponent(pc.full)}`}>← Back to all inflatables</Link>
+        <Link href={`${base}/hire?postcode=${encodeURIComponent(pc.full)}`}>← Back to all inflatables</Link>
       </p>
       <h1>{product.name}</h1>
       <p className="hint">
@@ -48,6 +50,7 @@ export default async function ProductPage({
       </p>
       <p>{product.description}</p>
       <BookingForm
+        base={base}
         product={{ id: product.id, slug: product.slug, name: product.name, indoorOk: Boolean(product.indoor_ok) }}
         postcode={pc.full}
         hasFullPostcode={pc.inward !== null}

@@ -68,7 +68,7 @@ export const templates = {
           (balance > 0
             ? `We'll take the balance of ${formatGBP(balance)} from the same card ${s.balance_due_days_before} days before your party.\n`
             : "") +
-          `View your booking: ${appUrl()}/booking/${b.ref}\nHire terms: ${appUrl()}/terms` +
+          `View your booking: ${appUrl()}/${s.slug}/booking/${b.ref}\nHire terms: ${appUrl()}/${s.slug}/terms` +
           signoff(s),
       },
       {
@@ -76,7 +76,7 @@ export const templates = {
         channel: "email",
         to: s.email,
         subject: `New booking: ${p.name} on ${b.event_date} (${b.postcode})`,
-        body: `New booking from ${b.customer_name} (${b.customer_phone}, ${b.customer_email}).\n\n${details(ctx)}\n\nSee the diary: ${appUrl()}/admin`,
+        body: `New booking from ${b.customer_name} (${b.customer_phone}, ${b.customer_email}).\n\n${details(ctx)}\n\nSee the diary: ${appUrl()}/${s.slug}/admin`,
       },
     ];
     const mobile = toE164(b.customer_phone);
@@ -190,14 +190,14 @@ async function deliver(m: Message): Promise<{ status: "sent" | "test" | "failed"
 }
 
 /** Sends messages and records each one. Never throws: a failed email must not break a booking. */
-export async function sendAll(db: DB, bookingRef: string | null, messages: Message[]): Promise<void> {
+export async function sendAll(db: DB, businessId: number, bookingRef: string | null, messages: Message[]): Promise<void> {
   const insert = db.prepare(
-    "INSERT INTO messages (booking_ref, kind, channel, recipient, subject, body, status, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO messages (business_id, booking_ref, kind, channel, recipient, subject, body, status, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
   );
   for (const m of messages) {
     if (!m.to) continue;
     const r = await deliver(m);
-    insert.run(bookingRef, m.kind, m.channel, m.to, m.subject, m.body, r.status, r.error ?? null);
+    insert.run(businessId, bookingRef, m.kind, m.channel, m.to, m.subject, m.body, r.status, r.error ?? null);
     if (r.status === "failed") console.error(`Message ${m.kind}/${m.channel} for ${bookingRef} failed: ${r.error}`);
   }
 }
@@ -215,6 +215,8 @@ export type StoredMessage = {
   created_at: string;
 };
 
-export function listMessages(db: DB, limit = 100): StoredMessage[] {
-  return db.prepare("SELECT * FROM messages ORDER BY id DESC LIMIT ?").all(limit) as StoredMessage[];
+export function listMessages(db: DB, businessId: number, limit = 100): StoredMessage[] {
+  return db
+    .prepare("SELECT * FROM messages WHERE business_id = ? ORDER BY id DESC LIMIT ?")
+    .all(businessId, limit) as StoredMessage[];
 }

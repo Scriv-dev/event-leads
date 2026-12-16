@@ -3,21 +3,24 @@ import { createBooking, type BookingInput } from "@/lib/bookings";
 import { openDb, type DB } from "@/lib/db";
 import { confirmAndNotify, runDaily, takeBalance } from "@/lib/lifecycle";
 import { listMessages, toE164 } from "@/lib/notify";
-import { getBookingByRef, getProductBySlug } from "@/lib/store";
+import { getBookingByRef, getBusinessBySlug, getProductBySlug } from "@/lib/store";
 
 const NOW = new Date("2026-12-16T12:00:00Z");
 let db: DB;
+let bizId: number;
 
 beforeEach(() => {
   delete process.env.STRIPE_SECRET_KEY;
   delete process.env.RESEND_API_KEY;
   delete process.env.TWILIO_ACCOUNT_SID;
+  process.env.ADMIN_PASSWORD = "test-password";
   db = openDb(":memory:");
+  bizId = getBusinessBySlug(db, "demo")!.id;
 });
 
 function book(date: string, phone = "07700 900123") {
   const input: BookingInput = {
-    productId: getProductBySlug(db, "princess-castle")!.id,
+    productId: getProductBySlug(db, bizId, "princess-castle")!.id,
     date,
     name: "Sam Parent",
     email: "sam@example.com",
@@ -30,7 +33,7 @@ function book(date: string, phone = "07700 900123") {
     signedName: "Sam Parent",
     marketingOptIn: false,
   };
-  const r = createBooking(db, input, "simulated", NOW);
+  const r = createBooking(db, bizId, input, "simulated", NOW);
   if (!r.ok) throw new Error(r.error);
   return r.booking;
 }
@@ -48,7 +51,7 @@ describe("booking messages", () => {
     const b = book("2027-01-20");
     await confirmAndNotify(db, b.ref, { amountPence: b.deposit_pence });
     await confirmAndNotify(db, b.ref, { amountPence: b.deposit_pence }); // e.g. webhook and return page both fire
-    const msgs = listMessages(db);
+    const msgs = listMessages(db, bizId);
     expect(msgs.map((m) => `${m.kind}/${m.channel}/${m.recipient}`).sort()).toEqual([
       "confirmation/email/sam@example.com",
       "confirmation/sms/+447700900123",
@@ -63,7 +66,7 @@ describe("booking messages", () => {
   it("skips the text when there's no mobile number", async () => {
     const b = book("2027-01-20", "0114 000 0000");
     await confirmAndNotify(db, b.ref, { amountPence: b.deposit_pence });
-    expect(listMessages(db).some((m) => m.channel === "sms")).toBe(false);
+    expect(listMessages(db, bizId).some((m) => m.channel === "sms")).toBe(false);
   });
 
   it("sends a receipt when the balance is taken", async () => {
@@ -71,7 +74,7 @@ describe("booking messages", () => {
     await confirmAndNotify(db, b.ref, { amountPence: b.deposit_pence });
     expect(await takeBalance(db, b.ref)).toBe("paid");
     expect(await takeBalance(db, b.ref)).toBe("nothing_due");
-    expect(listMessages(db).filter((m) => m.kind === "balance_paid")).toHaveLength(1);
+    expect(listMessages(db, bizId).filter((m) => m.kind === "balance_paid")).toHaveLength(1);
   });
 });
 
@@ -89,6 +92,6 @@ describe("daily job", () => {
 
     const second = await runDaily(db, NOW);
     expect(second).toEqual({ balances: {}, reminders: [] });
-    expect(listMessages(db).filter((m) => m.kind === "reminder")).toHaveLength(2); // one email, one text
+    expect(listMessages(db, bizId).filter((m) => m.kind === "reminder")).toHaveLength(2); // one email, one text
   });
 });

@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { cancelBooking, createBooking, type BookingInput } from "@/lib/bookings";
 import { confirmAndNotify } from "@/lib/lifecycle";
 import { getDb } from "@/lib/db";
-import { getProduct, getSettings } from "@/lib/store";
+import { getBusinessBySlug, getProduct } from "@/lib/store";
 import { createDepositCheckout, stripeEnabled } from "@/lib/stripe";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
-export async function POST(req: Request) {
+export async function POST(req: Request, { params }: { params: Promise<{ business: string }> }) {
+  const db = getDb();
+  const business = getBusinessBySlug(db, (await params).business);
+  if (!business) return NextResponse.json({ error: "Not found." }, { status: 404 });
   let body: Record<string, unknown>;
   try {
     body = await req.json();
@@ -34,20 +37,19 @@ export async function POST(req: Request) {
     marketingOptIn: body.marketingOptIn === true,
   };
 
-  const db = getDb();
   const useStripe = stripeEnabled();
-  const result = createBooking(db, input, useStripe ? "stripe" : "simulated");
+  const result = createBooking(db, business.id, input, useStripe ? "stripe" : "simulated");
   if (!result.ok) return NextResponse.json({ error: result.error, field: result.field }, { status: 422 });
   const booking = result.booking;
 
   if (!useStripe) {
     // No Stripe keys: confirm straight away and record the deposit as simulated (no money taken).
     await confirmAndNotify(db, booking.ref, { amountPence: booking.deposit_pence });
-    return NextResponse.json({ redirect: `/booking/${booking.ref}` });
+    return NextResponse.json({ redirect: `/${business.slug}/booking/${booking.ref}` });
   }
 
   try {
-    const url = await createDepositCheckout(booking, getProduct(db, booking.product_id)!, getSettings(db).hold_minutes);
+    const url = await createDepositCheckout(booking, getProduct(db, booking.product_id)!, business);
     return NextResponse.json({ redirect: url });
   } catch (err) {
     console.error("Stripe checkout failed", err);

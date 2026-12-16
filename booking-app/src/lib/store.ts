@@ -1,9 +1,14 @@
 import type { DB } from "./db";
 
-export type Settings = {
+/** A hire company and its settings. */
+export type Business = {
+  id: number;
+  slug: string;
   business_name: string;
   phone: string;
   email: string;
+  admin_password_hash: string;
+  stripe_account_id: string | null;
   vat_registered: number;
   vat_rate_percent: number;
   deposit_percent: number;
@@ -14,10 +19,15 @@ export type Settings = {
   weather_policy: "full_refund" | "credit_or_refund" | "credit_only";
   cancellation_free_days: number;
   cancellation_fee_percent: number;
+  created_at: string;
 };
+
+/** Kept as a name for the parts of the code that only need a business's settings. */
+export type Settings = Business;
 
 export type Product = {
   id: number;
+  business_id: number;
   slug: string;
   name: string;
   description: string;
@@ -33,6 +43,7 @@ export type Product = {
 
 export type Zone = {
   id: number;
+  business_id: number;
   name: string;
   outward_codes: string;
   charge_pence: number;
@@ -41,6 +52,7 @@ export type Zone = {
 
 export type Booking = {
   id: number;
+  business_id: number;
   ref: string;
   product_id: number;
   event_date: string;
@@ -72,27 +84,41 @@ export type Booking = {
   created_at: string;
 };
 
-export function getSettings(db: DB): Settings {
-  return db.prepare("SELECT * FROM settings WHERE id = 1").get() as Settings;
+export const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+/** Addresses the platform itself uses, so no hire company can take them. */
+export const RESERVED_SLUGS = new Set(["api", "platform", "admin", "_next", "static", "www", "app", "login", "terms"]);
+
+export function getBusinessBySlug(db: DB, slug: string): Business | undefined {
+  return db.prepare("SELECT * FROM businesses WHERE slug = ?").get(slug) as Business | undefined;
 }
 
-export function listProducts(db: DB, opts: { includeInactive?: boolean } = {}): Product[] {
+export function getBusiness(db: DB, id: number): Business | undefined {
+  return db.prepare("SELECT * FROM businesses WHERE id = ?").get(id) as Business | undefined;
+}
+
+export function listBusinesses(db: DB): Business[] {
+  return db.prepare("SELECT * FROM businesses ORDER BY business_name").all() as Business[];
+}
+
+export function listProducts(db: DB, businessId: number, opts: { includeInactive?: boolean } = {}): Product[] {
   const sql = opts.includeInactive
-    ? "SELECT * FROM products ORDER BY name"
-    : "SELECT * FROM products WHERE active = 1 ORDER BY name";
-  return db.prepare(sql).all() as Product[];
+    ? "SELECT * FROM products WHERE business_id = ? ORDER BY name"
+    : "SELECT * FROM products WHERE business_id = ? AND active = 1 ORDER BY name";
+  return db.prepare(sql).all(businessId) as Product[];
 }
 
-export function getProductBySlug(db: DB, slug: string): Product | undefined {
-  return db.prepare("SELECT * FROM products WHERE slug = ? AND active = 1").get(slug) as Product | undefined;
+export function getProductBySlug(db: DB, businessId: number, slug: string): Product | undefined {
+  return db
+    .prepare("SELECT * FROM products WHERE business_id = ? AND slug = ? AND active = 1")
+    .get(businessId, slug) as Product | undefined;
 }
 
 export function getProduct(db: DB, id: number): Product | undefined {
   return db.prepare("SELECT * FROM products WHERE id = ?").get(id) as Product | undefined;
 }
 
-export function listZones(db: DB): Zone[] {
-  return db.prepare("SELECT * FROM delivery_zones ORDER BY id").all() as Zone[];
+export function listZones(db: DB, businessId: number): Zone[] {
+  return db.prepare("SELECT * FROM delivery_zones WHERE business_id = ? ORDER BY id").all(businessId) as Zone[];
 }
 
 export function zoneCodes(zone: Zone): string[] {
@@ -102,21 +128,21 @@ export function zoneCodes(zone: Zone): string[] {
     .filter(Boolean);
 }
 
-/** Finds the delivery zone that covers an outward code (e.g. "S66"). */
-export function findZoneForOutward(db: DB, outward: string): Zone | undefined {
+/** Finds the business's delivery zone that covers an outward code (e.g. "S66"). */
+export function findZoneForOutward(db: DB, businessId: number, outward: string): Zone | undefined {
   const code = outward.toUpperCase();
-  return listZones(db).find((z) => zoneCodes(z).includes(code));
+  return listZones(db, businessId).find((z) => zoneCodes(z).includes(code));
 }
 
 export function getBookingByRef(db: DB, ref: string): Booking | undefined {
   return db.prepare("SELECT * FROM bookings WHERE ref = ?").get(ref) as Booking | undefined;
 }
 
-export function listBookings(db: DB, fromDate?: string): (Booking & { product_name: string })[] {
-  const where = fromDate ? "WHERE b.event_date >= ?" : "";
-  const stmt = db.prepare(
-    `SELECT b.*, p.name AS product_name FROM bookings b JOIN products p ON p.id = b.product_id ${where}
-     ORDER BY b.event_date, b.created_at`,
-  );
-  return (fromDate ? stmt.all(fromDate) : stmt.all()) as (Booking & { product_name: string })[];
+export function listBookings(db: DB, businessId: number, fromDate: string): (Booking & { product_name: string })[] {
+  return db
+    .prepare(
+      `SELECT b.*, p.name AS product_name FROM bookings b JOIN products p ON p.id = b.product_id
+       WHERE b.business_id = ? AND b.event_date >= ? ORDER BY b.event_date, b.created_at`,
+    )
+    .all(businessId, fromDate) as (Booking & { product_name: string })[];
 }

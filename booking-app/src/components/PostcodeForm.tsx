@@ -1,6 +1,6 @@
-export function PostcodeForm({ defaultValue = "", error }: { defaultValue?: string; error?: string }) {
+export function PostcodeForm({ base, defaultValue = "", error }: { base: string; defaultValue?: string; error?: string }) {
   return (
-    <form action="/hire" method="get">
+    <form action={`${base}/hire`} method="get">
       <label htmlFor="postcode">Party postcode</label>
       <div className="inline-form">
         <input

@@ -1,6 +1,6 @@
 # Hire booking app (first version)
 
-Online booking for a bouncy castle hire company. It's the core of the system planned in [`../planning/`](../planning/).
+Online booking for bouncy castle hire companies. One installation runs any number of companies, each with its own site, admin login, products, delivery areas, bookings, messages and Stripe account. It's the core of the system planned in [`../planning/`](../planning/).
 
 ## What it does
 
@@ -12,7 +12,7 @@ Online booking for a bouncy castle hire company. It's the core of the system pla
 - Pay a deposit by card through Stripe. The card is saved and the balance is taken automatically before the party. If the bank asks the customer to confirm, they get a payment link.
 - Emails and texts: a booking confirmation, a reminder 2 days before the party, a receipt when the balance is paid, and a secure link if the bank needs them to confirm the balance.
 
-**For the hire company** (`/admin`, username `admin`)
+**For each hire company** (`/<company>/admin`, with its own password)
 - A diary of upcoming bookings grouped by day, ready to use as a delivery sheet.
 - What's paid and what's due, with a "Take balance now" button and cancellations.
 - Inflatables with prices, how many of each you own, and **PIPA test expiry**. An inflatable can't be booked for a date after its test runs out.
@@ -20,7 +20,13 @@ Online booking for a bouncy castle hire company. It's the core of the system pla
 - An email for every new booking, and an **Emails and texts** page showing everything sent to customers.
 - Deposit %, balance timing, cancellation and weather rules as set options, not free text. The [hire terms page](src/app/terms/page.tsx) is generated from these settings, so the wording always matches what the system does.
 
+**For you, the platform owner** (`/platform`)
+- Add hire companies: name, web address (e.g. `/cream-castles`), email and their admin password, optionally with demo stock to start from.
+- See each company's bookings count, and connect each company's own Stripe account (`acct_...`).
+
 **Underneath**
+- Every product, delivery area, booking and message belongs to one company, and every page, action and daily job only touches that company's rows.
+- Company admins log in with a password (stored scrambled) and stay logged in for 14 days. One company's login can't open another's admin.
 - Double bookings are impossible: the availability check and the booking are saved in one locked database step.
 - An unpaid booking holds the date for 30 minutes, then frees it.
 
@@ -29,12 +35,14 @@ Online booking for a bouncy castle hire company. It's the core of the system pla
 ```bash
 cd booking-app
 npm install
-cp .env.example .env.local   # set ADMIN_PASSWORD; Stripe keys optional
-npm run dev                  # http://localhost:3000
-npm test                     # 21 tests: pricing, dates, double bookings, messages, daily job
+cp .env.example .env.local   # set ADMIN_PASSWORD and PLATFORM_PASSWORD; Stripe keys optional
+npm run dev                  # http://localhost:3000, demo company at /demo
+npm test                     # 29 tests: pricing, dates, double bookings, messages, daily job, separate companies
 ```
 
-The demo data (four inflatables and three South Yorkshire delivery areas) loads the first time it runs. The database is a single file at `data/app.db`; delete it to start again.
+The first time it runs, it creates a demo company at `/demo` with four inflatables and three South Yorkshire delivery areas. The database is a single file at `data/app.db`; delete it to start again. A database from the earlier single-company version must be deleted.
+
+With `ROOT_DOMAIN=example.co.uk`, each company is also served at its own subdomain, e.g. `cream-castles.example.co.uk`.
 
 **Without Stripe keys** the app runs in test mode: bookings are confirmed and clearly marked "simulated", and no money moves.
 **Emails and texts** are saved on the Emails and texts page but not sent until you add Resend (email) or Twilio (text) keys.
@@ -49,7 +57,9 @@ All styling is in [`src/app/globals.css`](src/app/globals.css). Colours, fonts a
 
 ## Not built yet
 
-- More than one hire company per installation (it's one business for now)
+- Stripe Connect sign-up for hire companies (for now you paste their `acct_...` id on /platform)
+- Companies' own domain names (subdomains work)
+- Password reset by email
 - Extras and bundles in one booking, time slots, multi-day hire
 - Website pages beyond booking, and moving firms over from other systems
 - Automatic PIPA checks through PIPA's API, and wind warnings
@@ -64,4 +74,4 @@ All styling is in [`src/app/globals.css`](src/app/globals.css). Colours, fonts a
 
 ## Screenshots
 
-`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, mobile, and the emails and texts page.
+`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, mobile, emails and texts, the platform page, and a company's admin.

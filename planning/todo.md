@@ -40,5 +40,7 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 - [ ] Connect Resend (email) and Twilio (texts) and send test messages
 - [ ] Set up a scheduler to run the daily job
 - [ ] Extras and bundles in one booking
-- [ ] Support more than one hire company
+- [x] Support more than one hire company: separate sites, logins, data and Stripe accounts, plus a platform page to add companies
+- [ ] Stripe Connect sign-up flow so hire companies connect their own Stripe account
+- [ ] Choose hosting (UK or EU data centre) and put it online
 - [ ] Show it to hire companies

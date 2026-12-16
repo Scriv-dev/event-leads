@@ -4,12 +4,20 @@ import { getDb } from "@/lib/db";
 import { formatGBP } from "@/lib/money";
 import { parsePostcode } from "@/lib/postcode";
 import { quote } from "@/lib/pricing";
-import { findZoneForOutward, getSettings, listProducts } from "@/lib/store";
+import { findZoneForOutward, listProducts } from "@/lib/store";
+import { loadBusiness } from "@/lib/tenant";
 
-export default async function HirePage({ searchParams }: { searchParams: Promise<{ postcode?: string }> }) {
+export default async function HirePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ business: string }>;
+  searchParams: Promise<{ postcode?: string }>;
+}) {
   const { postcode = "" } = await searchParams;
   const db = getDb();
-  const settings = getSettings(db);
+  const settings = loadBusiness((await params).business);
+  const base = `/${settings.slug}`;
   const pc = parsePostcode(postcode);
 
   if (!pc) {
@@ -17,6 +25,7 @@ export default async function HirePage({ searchParams }: { searchParams: Promise
       <>
         <h1>Check your postcode</h1>
         <PostcodeForm
+          base={base}
           defaultValue={postcode}
           error={postcode ? "That doesn't look like a UK postcode. Try something like S66 8AB." : undefined}
         />
@@ -24,7 +33,7 @@ export default async function HirePage({ searchParams }: { searchParams: Promise
     );
   }
 
-  const zone = findZoneForOutward(db, pc.outward);
+  const zone = findZoneForOutward(db, settings.id, pc.outward);
   if (!zone) {
     return (
       <>
@@ -33,19 +42,19 @@ export default async function HirePage({ searchParams }: { searchParams: Promise
           Give us a call on <a href={`tel:${settings.phone.replace(/\s/g, "")}`}>{settings.phone}</a> and we&apos;ll
           see what we can do, or try another postcode.
         </p>
-        <PostcodeForm defaultValue={postcode} />
+        <PostcodeForm base={base} defaultValue={postcode} />
       </>
     );
   }
 
-  const products = listProducts(db);
+  const products = listProducts(db, settings.id);
   return (
     <>
       <h1>Available for {pc.full}</h1>
       <p className="hint">
         Prices include delivery to {zone.name}
         {settings.vat_registered ? " and VAT" : ""}. That&apos;s the price you pay.{" "}
-        <Link href="/">Change postcode</Link>
+        <Link href={base}>Change postcode</Link>
       </p>
       <div className="grid">
         {products.map((p) => {
@@ -63,7 +72,7 @@ export default async function HirePage({ searchParams }: { searchParams: Promise
                   <p className="price">
                     {formatGBP(q.totalPence)} <small>delivered</small>
                   </p>
-                  <Link className="btn" href={`/hire/${p.slug}?postcode=${encodeURIComponent(pc.full)}`}>
+                  <Link className="btn" href={`${base}/hire/${p.slug}?postcode=${encodeURIComponent(pc.full)}`}>
                     Check dates and book
                   </Link>
                 </>

@@ -2,25 +2,27 @@ import { notFound } from "next/navigation";
 import { confirmAndNotify } from "@/lib/lifecycle";
 import { getDb } from "@/lib/db";
 import { formatGBP } from "@/lib/money";
-import { getBookingByRef, getProduct, getSettings } from "@/lib/store";
+import { getBookingByRef, getProduct } from "@/lib/store";
+import { loadBusiness } from "@/lib/tenant";
 import { readDepositSession, stripeEnabled } from "@/lib/stripe";
 
 export default async function BookingPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ ref: string }>;
+  params: Promise<{ business: string; ref: string }>;
   searchParams: Promise<{ session_id?: string; cancelled?: string; balance?: string }>;
 }) {
-  const { ref } = await params;
+  const { business: businessSlug, ref } = await params;
+  const settings = loadBusiness(businessSlug);
   const sp = await searchParams;
   const db = getDb();
   let booking = getBookingByRef(db, ref);
-  if (!booking) notFound();
+  if (!booking || booking.business_id !== settings.id) notFound();
 
   // Coming back from Stripe: confirm from Stripe's own record (the webhook does the same, whichever comes first).
   if (sp.session_id && stripeEnabled() && booking.status === "pending") {
-    const d = await readDepositSession(sp.session_id);
+    const d = await readDepositSession(sp.session_id, settings);
     if (d.paid && d.bookingRef === ref) {
       booking = (await confirmAndNotify(db, ref, {
         amountPence: d.amountPence,
@@ -32,7 +34,6 @@ export default async function BookingPage({
   }
 
   const product = getProduct(db, booking.product_id)!;
-  const settings = getSettings(db);
   const date = new Date(`${booking.event_date}T12:00:00`).toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",

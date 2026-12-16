@@ -1,19 +1,20 @@
-import Link from "next/link";
+import { AdminNav } from "@/components/AdminNav";
 import { todayISO } from "@/lib/bookings";
 import { getDb } from "@/lib/db";
 import { formatGBP } from "@/lib/money";
-import { getSettings, listBookings, listZones } from "@/lib/store";
+import { listBookings, listZones } from "@/lib/store";
 import { stripeEnabled } from "@/lib/stripe";
+import { requireAdmin } from "@/lib/tenant";
 import { cancelBookingAction, chargeBalanceAction } from "./actions";
 
 const SURFACE: Record<string, string> = { grass: "Grass", hard_standing: "Hard ground (weights)", indoor: "Indoors" };
 
-export default function AdminDiary() {
+export default async function AdminDiary({ params }: { params: Promise<{ business: string }> }) {
+  const settings = await requireAdmin((await params).business);
   const db = getDb();
-  const settings = getSettings(db);
-  const zones = new Map(listZones(db).map((z) => [z.id, z.name]));
+  const zones = new Map(listZones(db, settings.id).map((z) => [z.id, z.name]));
   const now = new Date().toISOString();
-  const bookings = listBookings(db, todayISO()).filter(
+  const bookings = listBookings(db, settings.id, todayISO()).filter(
     (b) => b.status === "confirmed" || (b.status === "pending" && (b.hold_expires_at ?? "") > now),
   );
 
@@ -22,11 +23,7 @@ export default function AdminDiary() {
 
   return (
     <>
-      <nav className="admin-nav">
-        <strong>Diary</strong>
-        <Link href="/admin/setup">Products, areas and settings</Link>
-        <Link href="/admin/messages">Emails and texts</Link>
-      </nav>
+      <AdminNav slug={settings.slug} current="" />
       <h1>Upcoming bookings</h1>
       {!stripeEnabled() && (
         <p className="notice notice-warn">Stripe isn&apos;t connected: payments are simulated. Add your Stripe test keys to take real test payments.</p>
@@ -110,11 +107,13 @@ export default function AdminDiary() {
                           {b.status === "confirmed" && balance > 0 && (
                             <form action={chargeBalanceAction}>
                               <input type="hidden" name="ref" value={b.ref} />
+                              <input type="hidden" name="business" value={settings.slug} />
                               <button className="btn btn-small" type="submit">Take balance now</button>
                             </form>
                           )}
                           <form action={cancelBookingAction} style={{ marginTop: "0.4rem" }}>
                             <input type="hidden" name="ref" value={b.ref} />
+                              <input type="hidden" name="business" value={settings.slug} />
                             <button className="btn btn-small btn-danger" type="submit">Cancel</button>
                           </form>
                         </td>

@@ -1,6 +1,7 @@
-import Link from "next/link";
+import { AdminNav } from "@/components/AdminNav";
 import { getDb } from "@/lib/db";
-import { getSettings, listProducts, listZones, type Product, type Zone } from "@/lib/store";
+import { listProducts, listZones, type Product, type Zone } from "@/lib/store";
+import { requireAdmin } from "@/lib/tenant";
 import { todayISO, addDaysISO } from "@/lib/bookings";
 import { deleteZoneAction, saveProductAction, saveSettingsAction, saveZoneAction } from "../actions";
 
@@ -13,10 +14,11 @@ function safetyBadge(p: Product) {
   return <span className="badge badge-ok">Tested until {p.pipa_expiry}</span>;
 }
 
-function ProductForm({ p }: { p?: Product }) {
+function ProductForm({ p, slug }: { p?: Product; slug: string }) {
   return (
     <form action={saveProductAction} className="card" style={{ marginBottom: "1rem" }}>
       <input type="hidden" name="id" value={p?.id ?? ""} />
+      <input type="hidden" name="business" value={slug} />
       <h3>{p ? p.name : "Add an inflatable"} {p && safetyBadge(p)}</h3>
       <div className="grid">
         <div className="field"><label htmlFor={`n${p?.id}`}>Name</label><input id={`n${p?.id}`} name="name" type="text" defaultValue={p?.name} required /></div>
@@ -35,11 +37,12 @@ function ProductForm({ p }: { p?: Product }) {
   );
 }
 
-function ZoneForm({ z }: { z?: Zone }) {
+function ZoneForm({ z, slug }: { z?: Zone; slug: string }) {
   return (
     <div className="card" style={{ marginBottom: "1rem" }}>
       <form action={saveZoneAction}>
         <input type="hidden" name="id" value={z?.id ?? ""} />
+        <input type="hidden" name="business" value={slug} />
         <div className="grid">
           <div className="field"><label htmlFor={`zn${z?.id}`}>Area name</label><input id={`zn${z?.id}`} name="name" type="text" defaultValue={z?.name} required /></div>
           <div className="field"><label htmlFor={`zc${z?.id}`}>Delivery charge (£)</label><input id={`zc${z?.id}`} name="charge" type="text" inputMode="decimal" defaultValue={z ? pounds(z.charge_pence) : "0"} /></div>
@@ -54,6 +57,7 @@ function ZoneForm({ z }: { z?: Zone }) {
       {z && (
         <form action={deleteZoneAction} style={{ marginTop: "0.5rem" }}>
           <input type="hidden" name="id" value={z.id} />
+          <input type="hidden" name="business" value={slug} />
           <button className="btn btn-small btn-secondary" type="submit">Remove area</button>
         </form>
       )}
@@ -61,29 +65,26 @@ function ZoneForm({ z }: { z?: Zone }) {
   );
 }
 
-export default function SetupPage() {
+export default async function SetupPage({ params }: { params: Promise<{ business: string }> }) {
+  const s = await requireAdmin((await params).business);
   const db = getDb();
-  const s = getSettings(db);
   return (
     <>
-      <nav className="admin-nav">
-        <Link href="/admin">Diary</Link>
-        <strong>Products, areas and settings</strong>
-        <Link href="/admin/messages">Emails and texts</Link>
-      </nav>
+      <AdminNav slug={s.slug} current="/setup" />
 
       <h1>Inflatables</h1>
       <p className="hint">Inflatables whose PIPA test will have run out can&apos;t be booked for that date.</p>
-      {listProducts(db, { includeInactive: true }).map((p) => <ProductForm key={p.id} p={p} />)}
-      <ProductForm />
+      {listProducts(db, s.id, { includeInactive: true }).map((p) => <ProductForm key={p.id} p={p} slug={s.slug} />)}
+      <ProductForm slug={s.slug} />
 
       <h1>Delivery areas</h1>
       <p className="hint">Customers see prices with delivery included as soon as they enter their postcode.</p>
-      {listZones(db).map((z) => <ZoneForm key={z.id} z={z} />)}
-      <ZoneForm />
+      {listZones(db, s.id).filter((z) => z.outward_codes).map((z) => <ZoneForm key={z.id} z={z} slug={s.slug} />)}
+      <ZoneForm slug={s.slug} />
 
       <h1>Business settings</h1>
       <form action={saveSettingsAction} className="card">
+        <input type="hidden" name="business" value={s.slug} />
         <div className="grid">
           <div className="field"><label htmlFor="bn">Business name</label><input id="bn" name="business_name" type="text" defaultValue={s.business_name} /></div>
           <div className="field"><label htmlFor="ph">Phone</label><input id="ph" name="phone" type="tel" defaultValue={s.phone} /></div>
@@ -103,6 +104,10 @@ export default function SetupPage() {
           </select>
         </div>
         <label className="check"><input type="checkbox" name="vat_registered" defaultChecked={Boolean(s.vat_registered)} /> VAT registered (prices include 20% VAT)</label>
+        <div className="field">
+          <label htmlFor="np">New admin password <span className="hint">(at least 10 characters; leave blank to keep the current one)</span></label>
+          <input id="np" name="new_password" type="password" autoComplete="new-password" minLength={10} />
+        </div>
         <button className="btn btn-small" type="submit">Save settings</button>
       </form>
     </>
