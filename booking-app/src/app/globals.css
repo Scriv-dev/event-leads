@@ -1,0 +1,104 @@
+/*
+  The whole look lives here. To redesign, change these variables first;
+  the class names below are the only other styling in the app.
+*/
+:root {
+  --brand: #6d28d9;
+  --brand-dark: #4c1d95;
+  --brand-soft: #f3e8ff;
+  --accent: #f59e0b;
+  --text: #1f2937;
+  --muted: #6b7280;
+  --bg: #fafaf9;
+  --card: #ffffff;
+  --border: #e5e7eb;
+  --ok: #047857;
+  --ok-soft: #d1fae5;
+  --warn: #b45309;
+  --warn-soft: #fef3c7;
+  --error: #b91c1c;
+  --error-soft: #fee2e2;
+  --radius: 12px;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body { font-family: var(--font); color: var(--text); background: var(--bg); line-height: 1.5; }
+a { color: var(--brand); }
+h1, h2, h3 { line-height: 1.2; margin: 0 0 0.5rem; }
+h1 { font-size: 1.9rem; }
+h2 { font-size: 1.35rem; margin-top: 1.5rem; }
+
+.container { max-width: 960px; margin: 0 auto; padding: 1rem; }
+.site-header { background: var(--brand); color: #fff; }
+.site-header .container { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+.site-header a { color: #fff; text-decoration: none; font-weight: 700; font-size: 1.15rem; }
+.site-header .phone { font-size: 0.95rem; opacity: 0.9; }
+.site-footer { color: var(--muted); font-size: 0.85rem; padding: 2rem 0; border-top: 1px solid var(--border); margin-top: 3rem; }
+
+.hero { background: var(--brand-soft); border-radius: var(--radius); padding: 2rem 1.5rem; margin: 1rem 0 2rem; }
+.hero p { color: var(--muted); max-width: 40rem; }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 1.25rem; }
+.grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.product-card { display: flex; flex-direction: column; gap: 0.4rem; }
+.product-card .meta { color: var(--muted); font-size: 0.9rem; }
+.product-card .price { font-size: 1.5rem; font-weight: 700; }
+.product-card .price small { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
+.product-card .btn { margin-top: auto; }
+
+.btn { display: inline-block; background: var(--brand); color: #fff; border: 0; border-radius: 999px; padding: 0.7rem 1.3rem;
+  font-size: 1rem; font-weight: 600; cursor: pointer; text-decoration: none; text-align: center; }
+.btn:hover { background: var(--brand-dark); }
+.btn:disabled { background: var(--muted); cursor: not-allowed; }
+.btn-secondary { background: transparent; color: var(--brand); border: 2px solid var(--brand); }
+.btn-secondary:hover { background: var(--brand-soft); }
+.btn-small { padding: 0.35rem 0.8rem; font-size: 0.85rem; }
+.btn-danger { background: var(--error); }
+
+form .field { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 1rem; }
+label { font-weight: 600; }
+.hint { color: var(--muted); font-size: 0.85rem; font-weight: 400; }
+input[type="text"], input[type="email"], input[type="tel"], input[type="number"], input[type="password"], select, textarea {
+  font: inherit; padding: 0.65rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; background: #fff; width: 100%; }
+input:focus, select:focus, textarea:focus, .btn:focus-visible, .day:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.check { display: flex; gap: 0.6rem; align-items: flex-start; margin-bottom: 0.7rem; font-weight: 400; }
+.check input { margin-top: 0.3rem; width: 1.1rem; height: 1.1rem; }
+.inline-form { display: flex; gap: 0.5rem; flex-wrap: wrap; max-width: 30rem; }
+.inline-form input { flex: 1; min-width: 10rem; }
+
+.notice { border-radius: 8px; padding: 0.8rem 1rem; margin: 1rem 0; }
+.notice-ok { background: var(--ok-soft); color: var(--ok); }
+.notice-warn { background: var(--warn-soft); color: var(--warn); }
+.notice-error { background: var(--error-soft); color: var(--error); }
+
+.layout-2 { display: grid; gap: 1.5rem; grid-template-columns: 1fr; }
+@media (min-width: 800px) { .layout-2 { grid-template-columns: 3fr 2fr; } }
+
+.summary { position: sticky; top: 1rem; }
+.summary table, .table { width: 100%; border-collapse: collapse; }
+.summary td { padding: 0.35rem 0; }
+.summary td:last-child, .table .num { text-align: right; }
+.summary .total td { border-top: 2px solid var(--text); font-weight: 700; font-size: 1.15rem; padding-top: 0.6rem; }
+.summary .small td { color: var(--muted); font-size: 0.85rem; }
+
+.calendar { margin-bottom: 1rem; }
+.cal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-dow { text-align: center; font-size: 0.75rem; color: var(--muted); font-weight: 600; }
+.day { aspect-ratio: 1; border: 1px solid var(--border); border-radius: 8px; background: #fff; font: inherit; cursor: pointer; }
+.day.available:hover { border-color: var(--brand); }
+.day.selected { background: var(--brand); color: #fff; border-color: var(--brand); }
+.day:disabled { background: #f3f4f6; color: #c0c4cc; cursor: not-allowed; text-decoration: line-through; }
+.day.empty { visibility: hidden; }
+.legend { font-size: 0.8rem; color: var(--muted); margin-top: 0.4rem; }
+
+.table th, .table td { padding: 0.5rem; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.table th { font-size: 0.8rem; text-transform: uppercase; color: var(--muted); }
+.badge { display: inline-block; padding: 0.1rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.badge-ok { background: var(--ok-soft); color: var(--ok); }
+.badge-warn { background: var(--warn-soft); color: var(--warn); }
+.badge-error { background: var(--error-soft); color: var(--error); }
+.admin-nav { display: flex; gap: 1rem; margin-bottom: 1rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

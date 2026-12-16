@@ -31,7 +31,12 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 - [ ] Open a Stripe account in test mode to try out the deposit and balance flow
 - [ ] Decide who builds what, and on what timeline
 
-## 5. Then build the prototype
+## 5. Build
 
-- [ ] A clickable parent booking page, with the full price worked out from the postcode and a Stripe deposit in test mode
-- [ ] Show it to the hire companies from stage 1
+- [x] Core booking system ([`booking-app/`](../booking-app/)): live availability, no double bookings, full price from the postcode, Stripe deposit plus balance, safety-test blocking, hire company diary and setup
+- [ ] Try Stripe payments with real Stripe test keys
+- [ ] Emails: booking confirmation and balance reminder
+- [ ] Daily job to take balances automatically
+- [ ] Extras and bundles in one booking
+- [ ] Support more than one hire company
+- [ ] Show it to hire companies
