@@ -40,6 +40,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ busines
       : [],
     bundleId: body.bundleId ? Number(body.bundleId) : null,
     moreProductIds: Array.isArray(body.moreProductIds) ? body.moreProductIds.slice(0, 20).map(Number).filter(Number.isFinite) : [],
+    moreItems: Array.isArray(body.moreItems)
+      ? body.moreItems.slice(0, 20).map((i: { productId?: unknown; qty?: unknown }) => ({ productId: Number(i?.productId), qty: Number(i?.qty) }))
+      : [],
   };
 
   const useStripe = stripeEnabled();

@@ -82,8 +82,9 @@ export default async function ProductPage({
           extras: b.extras.map((i) => ({ extraId: i.extra_id, qty: i.qty })),
         }))}
         others={listProducts(db, settings.id)
-          .filter((p) => p.id !== product.id)
-          .map((p) => ({ id: p.id, name: p.name, pricePence: p.price_pence, sizeText: p.size_text }))}
+          .filter((p) => p.id !== product.id || p.quantity > 1)
+          .sort((x, y) => Number(y.id === product.id) - Number(x.id === product.id))
+          .map((p) => ({ id: p.id, name: p.name, pricePence: p.price_pence, sizeText: p.size_text, owned: p.quantity, isMain: p.id === product.id }))}
         vatRegistered={Boolean(settings.vat_registered)}
         balanceDueDays={settings.balance_due_days_before}
         stripeOn={stripeEnabled()}

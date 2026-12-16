@@ -7,7 +7,8 @@ import { quote } from "@/lib/pricing";
 type Day = { date: string; available: boolean; reason?: string };
 export type FormExtra = { id: number; name: string; description: string; pricePence: number; maxPerBooking: number };
 export type FormBundle = { id: number; name: string; description: string; discountPence: number; extras: { extraId: number; qty: number }[] };
-export type FormOtherProduct = { id: number; name: string; pricePence: number; sizeText: string };
+/** An inflatable that can be added to the booking. isMain = more copies of the one being booked. */
+export type FormOtherProduct = { id: number; name: string; pricePence: number; sizeText: string; owned: number; isMain?: boolean };
 export type PricingInputs = {
   productPence: number;
   zone: { charge_pence: number; min_order_pence: number };
@@ -44,16 +45,18 @@ export function BookingForm(props: {
   const [bundleId, setBundleId] = useState<number | null>(null);
   const [qty, setQty] = useState<Record<number, number>>({});
   const [left, setLeft] = useState<Record<number, number | null>>({});
-  const [more, setMore] = useState<number[]>([]);
-  const [free, setFree] = useState<Record<number, boolean>>({});
-  const added = props.others.filter((o) => more.includes(o.id));
+  const [more, setMore] = useState<Record<number, number>>({});
+  const [prodLeft, setProductsLeft] = useState<Record<number, number>>({});
+  const added = props.others.filter((o) => (more[o.id] ?? 0) > 0);
+  /** Most of this inflatable that can be added: what's free that day (or owned), less the one being booked. */
+  const maxFor = (o: FormOtherProduct) => Math.max(0, (date !== null && prodLeft[o.id] !== undefined ? prodLeft[o.id] : o.owned) - (o.isMain ? 1 : 0));
   const bundle = props.bundles.find((b) => b.id === bundleId) ?? null;
   const inBundle = (extraId: number) => bundle?.extras.find((i) => i.extraId === extraId)?.qty ?? 0;
   const chosenQty = (extraId: number) => Math.max(qty[extraId] ?? 0, inBundle(extraId));
   const picked = props.extras.filter((e) => chosenQty(e.id) > 0);
   const q = quote({ price_pence: pricing.productPence }, pricing.zone, pricing.settings, {
     extras: [
-      ...added.map((o) => ({ unitPence: o.pricePence, qty: 1 })),
+      ...added.map((o) => ({ unitPence: o.pricePence, qty: more[o.id] })),
       ...picked.map((e) => ({ unitPence: e.pricePence, qty: chosenQty(e.id) })),
     ],
     discountPence: bundle?.discountPence ?? 0,
@@ -85,7 +88,7 @@ export function BookingForm(props: {
       .then((d) => {
         if (!live) return;
         setLeft(d.extrasLeft ?? {});
-        setFree(d.productsFree ?? {});
+        setProductsLeft(d.productsLeft ?? {});
       })
       .catch(() => {});
     return () => {
@@ -93,7 +96,7 @@ export function BookingForm(props: {
     };
   }, [date, props.base, props.extras.length, props.others.length, refresh]);
 
-  const otherTaken = (o: FormOtherProduct) => date !== null && free[o.id] === false;
+  const otherTaken = (o: FormOtherProduct) => date !== null && (more[o.id] ?? 0) > maxFor(o);
 
   const soldOut = (e: FormExtra) => date !== null && left[e.id] !== undefined && left[e.id] !== null && (left[e.id] as number) < Math.max(1, chosenQty(e.id));
 
@@ -133,7 +136,7 @@ export function BookingForm(props: {
           signedName: f.get("signedName"),
           marketingOptIn: f.get("marketingOptIn") === "on",
           extras: picked.map((e) => ({ extraId: e.id, qty: chosenQty(e.id) })),
-          moreProductIds: more,
+          moreItems: added.map((o) => ({ productId: o.id, qty: more[o.id] })),
           bundleId,
         }),
       });
@@ -211,19 +214,23 @@ export function BookingForm(props: {
             <h2 id="more-title">Add another inflatable</h2>
             <p className="hint">Delivered and set up on the same day, for one delivery charge.</p>
             {props.others.map((o) => {
-              const taken = otherTaken(o);
+              const n = more[o.id] ?? 0;
+              const max = maxFor(o);
+              const none = date !== null && max === 0;
               return (
                 <div key={o.id} className="extra-row">
                   <label className="check" style={{ flex: 1 }}>
                     <input
                       type="checkbox"
-                      checked={more.includes(o.id)}
-                      disabled={taken && !more.includes(o.id)}
-                      onChange={(ev) => setMore(ev.target.checked ? [...more, o.id] : more.filter((id) => id !== o.id))}
+                      checked={n > 0}
+                      disabled={none && n === 0}
+                      onChange={(ev) => setMore({ ...more, [o.id]: ev.target.checked ? 1 : 0 })}
                     />
                     <span>
-                      {o.name} <strong>{formatGBP(o.pricePence)}</strong>
-                      {taken && <span className="badge badge-error"> booked that day</span>}
+                      {o.isMain ? `Another ${o.name}` : o.name} <strong>{formatGBP(o.pricePence)}</strong>
+                      {o.isMain && <span className="hint"> each</span>}
+                      {none && <span className="badge badge-error"> {o.isMain ? "no more free that day" : "booked that day"}</span>}
+                      {otherTaken(o) && !none && <span className="badge badge-error"> only {max} free that day</span>}
                       {o.sizeText && (
                         <>
                           <br />
@@ -232,6 +239,19 @@ export function BookingForm(props: {
                       )}
                     </span>
                   </label>
+                  {n > 0 && Math.max(max, o.owned - (o.isMain ? 1 : 0)) > 1 && (
+                    <label className="hint">
+                      How many{" "}
+                      <input
+                        type="number"
+                        min={1}
+                        max={Math.max(1, date !== null ? max : o.owned - (o.isMain ? 1 : 0))}
+                        value={n}
+                        style={{ width: "4.5rem" }}
+                        onChange={(ev) => setMore({ ...more, [o.id]: Math.max(1, Math.min(o.owned, Number(ev.target.value) || 1)) })}
+                      />
+                    </label>
+                  )}
                 </div>
               );
             })}
@@ -435,8 +455,11 @@ export function BookingForm(props: {
             </tr>
             {added.map((o) => (
               <tr key={`p${o.id}`}>
-                <td>{o.name}</td>
-                <td>{formatGBP(o.pricePence)}</td>
+                <td>
+                  {more[o.id] > 1 ? `${more[o.id]} × ` : ""}
+                  {o.isMain ? `Another ${o.name}` : o.name}
+                </td>
+                <td>{formatGBP(o.pricePence * more[o.id])}</td>
               </tr>
             ))}
             {picked.map((e) => (

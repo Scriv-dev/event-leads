@@ -41,6 +41,7 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 - [ ] Set up a scheduler to run the daily job
 - [x] Extras and packages (an inflatable plus extras for a set saving), with stock checks per day
 - [x] Several inflatables in one booking, for one delivery charge
+- [x] Two or more of the same inflatable in one booking, capped at how many the company owns and has free
 - [x] Support more than one hire company: separate sites, logins, data and Stripe accounts, plus a platform page to add companies
 - [x] Stripe Connect sign-up flow so hire companies connect their own Stripe account (needs real Stripe test keys to try for real)
 - [x] Forgotten-password reset for hire companies

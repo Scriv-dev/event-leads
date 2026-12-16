@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { checkDate, extrasLeft, monthAvailability, productsFree } from "@/lib/bookings";
+import { checkDate, extrasLeft, monthAvailability, productsLeft } from "@/lib/bookings";
 import { getDb } from "@/lib/db";
 import { getBusinessBySlug, getProduct } from "@/lib/store";
 
@@ -14,7 +14,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ business
   const date = url.searchParams.get("date");
   if (date !== null) {
     if (checkDate(date)) return NextResponse.json({ error: "Bad date" }, { status: 400 });
-    return NextResponse.json({ date, extrasLeft: extrasLeft(db, business.id, date), productsFree: productsFree(db, business.id, date) });
+    return NextResponse.json({ date, extrasLeft: extrasLeft(db, business.id, date), productsLeft: productsLeft(db, business.id, date) });
   }
 
   const month = url.searchParams.get("month") ?? "";

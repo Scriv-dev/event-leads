@@ -37,7 +37,7 @@ cd booking-app
 npm install
 cp .env.example .env.local   # set ADMIN_PASSWORD and PLATFORM_PASSWORD; Stripe keys optional
 npm run dev                  # http://localhost:3000, demo company at /demo
-npm test                     # 63 tests: pricing, dates, double bookings, several inflatables, templates and uploads, extras and packages, messages, daily job, separate companies, password reset, own domains, help chat
+npm test                     # 65 tests: pricing, dates, double bookings, several inflatables (and two of the same), templates and uploads, extras and packages, messages, daily job, separate companies, password reset, own domains, help chat
 ```
 
 The first time it runs, it creates a demo company at `/demo` with four inflatables and three South Yorkshire delivery areas. The database is a single file at `data/app.db`; delete it to start again. A database from the earlier single-company version must be deleted.
@@ -50,7 +50,7 @@ With `ROOT_DOMAIN=example.co.uk`, each company is also served at its own subdoma
 
 **Website templates**: on *Website look*, each hire company picks one of five templates (Splash, Fresh, Midnight, Pastel, Carnival), sets its own colour, headline and "about us" text, and uploads a logo. Photos for each inflatable are uploaded on *Products, areas and settings*; until then the site shows drawings in the company's colours. Uploads are checked to be real images (no SVG) and capped at 3 MB. Screenshots 16-21.
 
-**Several inflatables in one booking**: on any inflatable's page, customers can tick "Add another inflatable" to have more delivered on the same day for one delivery charge. Each one is checked for availability and safety tests, and counts as booked for that day.
+**Several inflatables in one booking**: on any inflatable's page, customers can tick "Add another inflatable" to have more delivered on the same day for one delivery charge. Each one is checked for availability and safety tests, and counts as booked for that day. If the company owns more than one of something, customers can book two or more of the same one ("Another Superhero Castle", or a "How many" box), up to the number still free that day.
 
 **Extras and packages**: on *Products, areas and settings*, hire companies add extras (generator, crash mats, popcorn machine, party bags...) with a price, how many they own (0 = no limit) and the most per booking. Customers tick them when booking, and the system never books more of an extra on one day than the company owns. Packages are an inflatable plus chosen extras for a set saving, shown on that inflatable's page. The demo company has five extras and a "Princess party package".
 

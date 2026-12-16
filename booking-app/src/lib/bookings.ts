@@ -52,14 +52,16 @@ export function safetyTestExpired(product: Product, date: string): boolean {
 
 /** How many of a product are taken on a date: confirmed bookings plus unexpired holds. */
 export function bookedCount(db: DB, productId: number, date: string, now = new Date()): number {
-  // Counts the inflatable both as the main item of a booking and as an added item on another booking.
+  // Counts the inflatable as the main item of a booking (1) plus however many were added to any booking.
   const row = db
     .prepare(
-      `SELECT COUNT(*) AS n FROM bookings b
-       WHERE b.event_date = ? AND (b.status = 'confirmed' OR (b.status = 'pending' AND b.hold_expires_at > ?))
-         AND (b.product_id = ? OR EXISTS (SELECT 1 FROM booking_items bi WHERE bi.booking_id = b.id AND bi.product_id = ?))`,
+      `SELECT COALESCE(SUM(
+         (CASE WHEN b.product_id = ? THEN 1 ELSE 0 END)
+         + COALESCE((SELECT SUM(bi.qty) FROM booking_items bi WHERE bi.booking_id = b.id AND bi.product_id = ?), 0)
+       ), 0) AS n FROM bookings b
+       WHERE b.event_date = ? AND (b.status = 'confirmed' OR (b.status = 'pending' AND b.hold_expires_at > ?))`,
     )
-    .get(date, now.toISOString(), productId, productId) as { n: number };
+    .get(productId, productId, date, now.toISOString()) as { n: number };
   return row.n;
 }
 
@@ -75,13 +77,18 @@ export function extraBookedQty(db: DB, extraId: number, date: string, now = new 
   return row.n;
 }
 
-/** Which of the company's inflatables can still be booked on a date. */
-export function productsFree(db: DB, businessId: number, date: string, now = new Date()): Record<number, boolean> {
-  const out: Record<number, boolean> = {};
+/** How many of each of the company's inflatables are still free on a date (0 if its safety test will have run out). */
+export function productsLeft(db: DB, businessId: number, date: string, now = new Date()): Record<number, number> {
+  const out: Record<number, number> = {};
   for (const p of listProducts(db, businessId)) {
-    out[p.id] = !safetyTestExpired(p, date) && bookedCount(db, p.id, date, now) < p.quantity;
+    out[p.id] = safetyTestExpired(p, date) ? 0 : Math.max(0, p.quantity - bookedCount(db, p.id, date, now));
   }
   return out;
+}
+
+/** Which of the company's inflatables can still be booked on a date. */
+export function productsFree(db: DB, businessId: number, date: string, now = new Date()): Record<number, boolean> {
+  return Object.fromEntries(Object.entries(productsLeft(db, businessId, date, now)).map(([id, n]) => [id, n > 0]));
 }
 
 /** How many of each extra are left on a date (null = no limit). */
@@ -125,8 +132,10 @@ export type BookingInput = {
   marketingOptIn: boolean;
   extras?: { extraId: number; qty: number }[];
   bundleId?: number | null;
-  /** More inflatables on the same booking, besides productId. */
+  /** More inflatables on the same booking, besides one of productId. Each id counts once; repeat it for more. */
   moreProductIds?: number[];
+  /** The same, with a number of each. productId may appear here for extra copies of the main inflatable. */
+  moreItems?: { productId: number; qty: number }[];
 };
 
 export const SURFACES = ["grass", "hard_standing", "indoor"] as const;
@@ -183,21 +192,30 @@ export function createBooking(
   const chosen = resolveExtras(db, businessId, product.id, input);
   if ("error" in chosen) return { ok: false, error: chosen.error, field: "extras" };
 
-  const more: Product[] = [];
-  for (const id of new Set(input.moreProductIds ?? [])) {
-    if (id === product.id) continue;
-    const p = getProduct(db, id);
+  const wanted = new Map<number, number>();
+  for (const id of input.moreProductIds ?? []) wanted.set(id, (wanted.get(id) ?? 0) + 1);
+  for (const item of input.moreItems ?? []) {
+    const n = Math.floor(Number(item.qty));
+    if (Number.isFinite(n) && n > 0) wanted.set(item.productId, (wanted.get(item.productId) ?? 0) + n);
+  }
+  const more: { product: Product; qty: number }[] = [];
+  for (const [id, qty] of wanted) {
+    const p = id === product.id ? product : getProduct(db, id);
     if (!p || !p.active || p.business_id !== businessId) return { ok: false, error: "One of the inflatables you added isn't available to book.", field: "more" };
     if (safetyTestExpired(p, input.date)) return { ok: false, error: `Sorry, the ${p.name} isn't available on that date.`, field: "more" };
     if (input.surface === "indoor" && !p.indoor_ok) return { ok: false, error: `The ${p.name} can't be used indoors.`, field: "more" };
-    more.push(p);
+    const total = qty + (p.id === product.id ? 1 : 0);
+    if (total > p.quantity) {
+      return { ok: false, error: `We have ${p.quantity === 1 ? "only one" : `${p.quantity}`} ${p.name}${p.quantity === 1 ? "" : "s"}, so you can book up to ${p.quantity}.`, field: "more" };
+    }
+    more.push({ product: p, qty });
   }
 
   const settings = getBusiness(db, businessId)!;
   const zone = findZoneForOutward(db, businessId, pc.outward);
   const q = quote(product, zone, settings, {
     extras: [
-      ...more.map((p) => ({ unitPence: p.price_pence, qty: 1 })),
+      ...more.map((m) => ({ unitPence: m.product.price_pence, qty: m.qty })),
       ...chosen.lines.map((l) => ({ unitPence: l.extra.price_pence, qty: l.qty })),
     ],
     discountPence: chosen.discountPence,
@@ -219,9 +237,10 @@ export function createBooking(
     if (bookedCount(db, product.id, input.date, now) >= product.quantity) {
       return { ok: false, error: "Sorry, that date has just been booked. Please choose another.", field: "date" };
     }
-    for (const p of more) {
-      if (bookedCount(db, p.id, input.date, now) >= p.quantity) {
-        return { ok: false, error: `Sorry, the ${p.name} has just been booked for that date. Please untick it.`, field: "more" };
+    for (const { product: p, qty } of more) {
+      const mine = qty + (p.id === product.id ? 1 : 0);
+      if (bookedCount(db, p.id, input.date, now) + mine > p.quantity) {
+        return { ok: false, error: `Sorry, there aren't enough of the ${p.name} left on that date. Please book fewer.`, field: "more" };
       }
     }
     for (const l of chosen.lines) {
@@ -263,8 +282,8 @@ export function createBooking(
     const booking = db.prepare("SELECT * FROM bookings WHERE ref = ?").get(ref) as Booking;
     const addExtra = db.prepare("INSERT INTO booking_extras (booking_id, extra_id, name, qty, unit_pence) VALUES (?, ?, ?, ?, ?)");
     for (const l of chosen.lines) addExtra.run(booking.id, l.extra.id, l.extra.name, l.qty, l.extra.price_pence);
-    const addItem = db.prepare("INSERT INTO booking_items (booking_id, product_id, name, unit_pence) VALUES (?, ?, ?, ?)");
-    for (const p of more) addItem.run(booking.id, p.id, p.name, p.price_pence);
+    const addItem = db.prepare("INSERT INTO booking_items (booking_id, product_id, name, unit_pence, qty) VALUES (?, ?, ?, ?, ?)");
+    for (const m of more) addItem.run(booking.id, m.product.id, m.product.name, m.product.price_pence, m.qty);
     return { ok: true, booking };
   });
 

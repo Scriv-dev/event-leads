@@ -5,7 +5,7 @@
 
 import type { DB } from "./db";
 import { formatGBP } from "./money";
-import type { Booking, BookingExtra, BookingItem, Product, Settings } from "./store";
+import { inflatableList, type Booking, type BookingExtra, type BookingItem, type Product, type Settings } from "./store";
 
 export type Channel = "email" | "sms";
 export type Message = { kind: string; channel: Channel; to: string; subject: string; body: string };
@@ -43,7 +43,7 @@ export function extrasLine(extras: BookingExtra[] = []): string {
 function details({ booking: b, product: p, extras, items }: Ctx) {
   return [
     `Booking reference: ${b.ref}`,
-    items?.length ? `Inflatables: ${[p.name, ...items.map((i) => i.name)].join(", ")}` : `Inflatable: ${p.name}`,
+    items?.length ? `Inflatables: ${inflatableList(p.name, items).join(", ")}` : `Inflatable: ${p.name}`,
     ...(extras?.length ? [`Extras: ${extrasLine(extras)}`] : []),
     ...(b.discount_pence ? [`Package saving: ${formatGBP(b.discount_pence)}`] : []),
     `Date: ${prettyDate(b.event_date)}`,
@@ -56,7 +56,7 @@ function details({ booking: b, product: p, extras, items }: Ctx) {
 
 /** "Princess Castle" or "Princess Castle and Ball Pond", for subjects and texts. */
 function names({ product, items }: Ctx): string {
-  const all = [product.name, ...(items ?? []).map((i) => i.name)];
+  const all = inflatableList(product.name, items ?? []);
   return all.length === 1 ? all[0] : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
 }
 

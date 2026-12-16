@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { bookedCount, createBooking, monthAvailability, productsFree, type BookingInput } from "@/lib/bookings";
+import { bookedCount, createBooking, monthAvailability, productsFree, productsLeft, type BookingInput } from "@/lib/bookings";
 import { openDb, seedDemoBusiness, type DB } from "@/lib/db";
 import { confirmAndNotify } from "@/lib/lifecycle";
 import { listMessages } from "@/lib/notify";
@@ -71,9 +71,38 @@ describe("several inflatables in one booking", () => {
     expect(indoor.ok).toBe(false);
   });
 
-  it("ignores the main inflatable being added twice", () => {
-    const r = createBooking(db, a, input({ moreProductIds: [id(a, "princess-castle")] }), "simulated", NOW);
-    expect(r.ok && r.booking.total_pence).toBe(9000);
+  it("books two of the same inflatable when the company owns two", () => {
+    const hero = id(a, "superhero-castle"); // they own 2
+    const r = createBooking(db, a, input({ productId: hero, moreItems: [{ productId: hero, qty: 1 }] }), "simulated", NOW);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.booking.total_pence).toBe(7500 * 2 + 1500);
+    expect(bookedCount(db, hero, DATE, NOW)).toBe(2);
+    expect(productsLeft(db, a, DATE, NOW)[hero]).toBe(0);
+    expect(listBookings(db, a, "2027-01-01")[0].product_name).toBe("2 × Superhero Castle");
+    // Both are now taken, so nobody else can book one that day.
+    expect(createBooking(db, a, input({ productId: hero }), "simulated", NOW).ok).toBe(false);
+  });
+
+  it("won't book more copies than the company owns", () => {
+    const princess = id(a, "princess-castle"); // they own 1
+    const r = createBooking(db, a, input({ moreItems: [{ productId: princess, qty: 1 }] }), "simulated", NOW);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect([r.field, r.error]).toEqual(["more", expect.stringContaining("only one")]);
+    const soft = id(a, "toddler-soft-play"); // they own 3
+    expect(createBooking(db, a, input({ moreItems: [{ productId: soft, qty: 4 }] }), "simulated", NOW).ok).toBe(false);
+    const three = createBooking(db, a, input({ moreItems: [{ productId: soft, qty: 3 }] }), "simulated", NOW);
+    expect(three.ok).toBe(true);
+    if (three.ok) expect(listBookingItems(db, three.booking.id)[0].qty).toBe(3);
+    // One soft play set left? No: all three are on that booking.
+    expect(createBooking(db, a, input({ productId: soft, postcode: "S1 2AB" }), "simulated", NOW).ok).toBe(false);
+  });
+
+  it("counts copies across bookings", () => {
+    const soft = id(a, "toddler-soft-play"); // they own 3
+    expect(createBooking(db, a, input({ productId: soft, moreItems: [{ productId: soft, qty: 1 }] }), "simulated", NOW).ok).toBe(true); // 2 taken
+    expect(createBooking(db, a, input({ productId: soft, moreItems: [{ productId: soft, qty: 1 }] }), "simulated", NOW).ok).toBe(false); // would be 4
+    expect(createBooking(db, a, input({ productId: soft, postcode: "S1 2AB" }), "simulated", NOW).ok).toBe(true); // 3rd one
   });
 
   it("names every inflatable in the customer's emails", async () => {
@@ -83,5 +112,9 @@ describe("several inflatables in one booking", () => {
     const email = listMessages(db, a).find((m) => m.kind === "confirmation" && m.channel === "email")!;
     expect(email.subject).toContain("Princess Castle and Toddler Soft Play Set");
     expect(email.body).toContain("Inflatables: Princess Castle, Toddler Soft Play Set");
+    const two = createBooking(db, a, input({ productId: id(a, "toddler-soft-play"), date: "2027-03-13", moreItems: [{ productId: id(a, "toddler-soft-play"), qty: 1 }] }), "simulated", NOW);
+    if (!two.ok) throw new Error(two.error);
+    await confirmAndNotify(db, two.booking.ref, { amountPence: two.booking.deposit_pence });
+    expect(listMessages(db, a).find((m) => m.kind === "confirmation" && m.booking_ref === two.booking.ref)!.body).toContain("2 × Toddler Soft Play Set");
   });
 });

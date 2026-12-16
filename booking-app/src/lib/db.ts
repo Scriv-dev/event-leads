@@ -150,7 +150,8 @@ CREATE TABLE IF NOT EXISTS bundle_extras (
   PRIMARY KEY (bundle_id, extra_id)
 );
 
--- More inflatables on the same booking, beyond the main one in bookings.product_id (one of each).
+-- More inflatables on the same booking, beyond the main one in bookings.product_id.
+-- qty is added later by migrate(); a row for the main product means extra copies of it.
 CREATE TABLE IF NOT EXISTS booking_items (
   booking_id INTEGER NOT NULL REFERENCES bookings(id),
   product_id INTEGER NOT NULL REFERENCES products(id),
@@ -250,6 +251,7 @@ const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ["businesses", "about_text", "TEXT NOT NULL DEFAULT ''"],
   ["businesses", "logo_image_id", "INTEGER"],
   ["products", "image_id", "INTEGER"],
+  ["booking_items", "qty", "INTEGER NOT NULL DEFAULT 1"],
   ["bookings", "discount_pence", "INTEGER NOT NULL DEFAULT 0"],
 ];
 

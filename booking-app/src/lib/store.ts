@@ -153,15 +153,17 @@ export function getBookingByRef(db: DB, ref: string): Booking | undefined {
 }
 
 export function listBookings(db: DB, businessId: number, fromDate: string): (Booking & { product_name: string; extras_text: string | null })[] {
-  return db
+  const rows = db
     .prepare(
-      `SELECT b.*, p.name || COALESCE((SELECT ' + ' || GROUP_CONCAT(bi.name, ' + ') FROM booking_items bi WHERE bi.booking_id = b.id), '') AS product_name,
+      `SELECT b.*, p.name AS product_name,
          (SELECT GROUP_CONCAT(CASE WHEN be.qty > 1 THEN be.qty || ' × ' || be.name ELSE be.name END, ', ')
             FROM booking_extras be WHERE be.booking_id = b.id) AS extras_text
        FROM bookings b JOIN products p ON p.id = b.product_id
        WHERE b.business_id = ? AND b.event_date >= ? ORDER BY b.event_date, b.created_at`,
     )
     .all(businessId, fromDate) as (Booking & { product_name: string; extras_text: string | null })[];
+  const items = db.prepare("SELECT name, qty FROM booking_items WHERE booking_id = ?");
+  return rows.map((r) => ({ ...r, product_name: inflatableList(r.product_name, items.all(r.id) as { name: string; qty: number }[]).join(" + ") }));
 }
 
 export type Extra = {
@@ -207,7 +209,14 @@ export function listBookingExtras(db: DB, bookingId: number): BookingExtra[] {
   return db.prepare("SELECT * FROM booking_extras WHERE booking_id = ? ORDER BY name").all(bookingId) as BookingExtra[];
 }
 
-export type BookingItem = { booking_id: number; product_id: number; name: string; unit_pence: number };
+export type BookingItem = { booking_id: number; product_id: number; name: string; unit_pence: number; qty: number };
+
+/** "Princess Castle and 2 × Superhero Castle": the main inflatable plus any added ones, with copies counted together. */
+export function inflatableList(mainName: string, items: { name: string; qty: number }[]): string[] {
+  const counts = new Map<string, number>([[mainName, 1]]);
+  for (const i of items) counts.set(i.name, (counts.get(i.name) ?? 0) + i.qty);
+  return [...counts].map(([name, n]) => (n > 1 ? `${n} × ${name}` : name));
+}
 
 /** The extra inflatables on a booking (not the main one). */
 export function listBookingItems(db: DB, bookingId: number): BookingItem[] {
