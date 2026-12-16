@@ -41,6 +41,9 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 - [ ] Set up a scheduler to run the daily job
 - [ ] Extras and bundles in one booking
 - [x] Support more than one hire company: separate sites, logins, data and Stripe accounts, plus a platform page to add companies
-- [ ] Stripe Connect sign-up flow so hire companies connect their own Stripe account
+- [x] Stripe Connect sign-up flow so hire companies connect their own Stripe account (needs real Stripe test keys to try for real)
+- [x] Forgotten-password reset for hire companies
+- [x] Hire companies' own domains (e.g. www.creamcastles.co.uk)
 - [ ] Choose hosting (UK or EU data centre) and put it online
 - [ ] Show it to hire companies
+- [ ] Idea: an AI assistant that reads customers' messages and alerts the hire company straight away about anything to do with a booking or money (see [features.md](features.md))

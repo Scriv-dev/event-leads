@@ -9,6 +9,7 @@ const KIND: Record<string, string> = {
   reminder: "Party reminder",
   balance_paid: "Balance paid receipt",
   balance_link: "Balance: customer must confirm",
+  password_reset: "Admin password reset link",
 };
 
 export default async function MessagesPage({ params }: { params: Promise<{ business: string }> }) {

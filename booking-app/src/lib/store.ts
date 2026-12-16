@@ -9,6 +9,8 @@ export type Business = {
   email: string;
   admin_password_hash: string;
   stripe_account_id: string | null;
+  custom_domain: string | null;
+  session_version: number;
   vat_registered: number;
   vat_rate_percent: number;
   deposit_percent: number;
@@ -90,6 +92,10 @@ export const RESERVED_SLUGS = new Set(["api", "platform", "admin", "_next", "sta
 
 export function getBusinessBySlug(db: DB, slug: string): Business | undefined {
   return db.prepare("SELECT * FROM businesses WHERE slug = ?").get(slug) as Business | undefined;
+}
+
+export function getBusinessByDomain(db: DB, domain: string): Business | undefined {
+  return db.prepare("SELECT * FROM businesses WHERE custom_domain = ?").get(domain.toLowerCase()) as Business | undefined;
 }
 
 export function getBusiness(db: DB, id: number): Business | undefined {

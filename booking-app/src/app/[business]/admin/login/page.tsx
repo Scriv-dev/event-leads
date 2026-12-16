@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { use, useActionState } from "react";
 import { loginAction, type LoginState } from "../actions";
 
@@ -22,6 +23,9 @@ export default function LoginPage({ params }: { params: Promise<{ business: stri
       <button className="btn" type="submit" disabled={pending}>
         {pending ? "Checking…" : "Log in"}
       </button>
+      <p style={{ marginTop: "1rem" }}>
+        <Link href={`/${business}/admin/forgot`}>Forgotten your password?</Link>
+      </p>
     </form>
   );
 }

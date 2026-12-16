@@ -5,13 +5,15 @@
 import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { createSessionToken, hashPassword, SESSION_COOKIE, SESSION_MAX_AGE, verifyPassword } from "@/lib/auth";
+import { createSessionToken, SESSION_COOKIE, SESSION_MAX_AGE, verifyPassword } from "@/lib/auth";
 import { cancelBooking } from "@/lib/bookings";
 import { getDb } from "@/lib/db";
 import { takeBalance } from "@/lib/lifecycle";
 import { parsePounds } from "@/lib/money";
 import { getBookingByRef, getBusinessBySlug, getProduct } from "@/lib/store";
+import { completeReset, requestReset, setPassword } from "@/lib/passwords";
 import { requireAdmin } from "@/lib/tenant";
+import { startConnectOnboarding, stripeEnabled } from "@/lib/stripe";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string, fallback = 0) => {
@@ -27,7 +29,7 @@ export async function loginAction(_: LoginState, f: FormData): Promise<LoginStat
   // Same wait and message whether or not the company exists, so the form doesn't reveal which ones do.
   const ok = business ? verifyPassword(text(f, "password"), business.admin_password_hash) : (verifyPassword("x", "scrypt:00:00"), false);
   if (!business || !ok) return { error: "That password isn't right." };
-  (await cookies()).set(SESSION_COOKIE, createSessionToken(business.id), {
+  (await cookies()).set(SESSION_COOKIE, createSessionToken(business.id, business.session_version), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -156,7 +158,47 @@ export async function saveSettingsAction(f: FormData) {
   );
   const newPassword = text(f, "new_password");
   if (newPassword.length >= 10) {
-    db.prepare("UPDATE businesses SET admin_password_hash = ? WHERE id = ?").run(hashPassword(newPassword), business.id);
+    setPassword(db, business.id, newPassword);
+    // The password change logged out every device, including this one: log this one back in.
+    (await cookies()).set(SESSION_COOKIE, createSessionToken(business.id, business.session_version + 1), {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: SESSION_MAX_AGE,
+    });
   }
   revalidatePath(`/${business.slug}`, "layout");
+}
+
+export type ResetState = { error?: string; sent?: boolean };
+
+export async function requestResetAction(_: ResetState, f: FormData): Promise<ResetState> {
+  await requestReset(getDb(), text(f, "business"));
+  return { sent: true };
+}
+
+export async function completeResetAction(_: ResetState, f: FormData): Promise<ResetState> {
+  const password = String(f.get("password") ?? "");
+  if (password !== String(f.get("confirm") ?? "")) return { error: "The two passwords don't match." };
+  const r = completeReset(getDb(), text(f, "business"), text(f, "token"), password);
+  if (!r.ok) return { error: r.error };
+  (await cookies()).set(SESSION_COOKIE, createSessionToken(r.business.id, r.business.session_version), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    maxAge: SESSION_MAX_AGE,
+  });
+  redirect(`/${r.business.slug}/admin`);
+}
+
+export async function connectStripeAction(f: FormData) {
+  const business = await requireAdmin(text(f, "business"));
+  if (!stripeEnabled()) return;
+  const { accountId, url } = await startConnectOnboarding(business);
+  if (accountId !== business.stripe_account_id) {
+    getDb().prepare("UPDATE businesses SET stripe_account_id = ? WHERE id = ?").run(accountId, business.id);
+  }
+  redirect(url);
 }

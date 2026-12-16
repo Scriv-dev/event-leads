@@ -38,6 +38,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ busines
   };
 
   const useStripe = stripeEnabled();
+  if (useStripe && !business.stripe_account_id && process.env.NODE_ENV === "production") {
+    // Never take a customer's money into the platform's own account by mistake.
+    return NextResponse.json(
+      { error: `${business.business_name} hasn't finished setting up card payments yet. Please call them to book.` },
+      { status: 503 },
+    );
+  }
   const result = createBooking(db, business.id, input, useStripe ? "stripe" : "simulated");
   if (!result.ok) return NextResponse.json({ error: result.error, field: result.field }, { status: 422 });
   const booking = result.booking;

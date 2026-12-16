@@ -16,6 +16,8 @@ CREATE TABLE IF NOT EXISTS businesses (
   email TEXT NOT NULL DEFAULT '',
   admin_password_hash TEXT NOT NULL,
   stripe_account_id TEXT,
+  custom_domain TEXT,
+  session_version INTEGER NOT NULL DEFAULT 1,
   vat_registered INTEGER NOT NULL DEFAULT 0,
   vat_rate_percent INTEGER NOT NULL DEFAULT 20,
   deposit_percent INTEGER NOT NULL DEFAULT 25,
@@ -105,6 +107,15 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS messages_business ON messages(business_id, id);
+
+CREATE TABLE IF NOT EXISTS password_resets (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES businesses(id),
+  token_hash TEXT NOT NULL UNIQUE,
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
 `;
 
 /** Adds a business with the demo inflatables and South Yorkshire delivery areas. Returns its id. */
@@ -131,6 +142,19 @@ export function seedDemoBusiness(db: DB, slug: string, name: string, adminPasswo
   return id;
 }
 
+// Columns added after the multi-company version, added to existing databases on start-up.
+const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
+  ["businesses", "custom_domain", "TEXT"],
+  ["businesses", "session_version", "INTEGER NOT NULL DEFAULT 1"],
+];
+
+function migrate(db: DB) {
+  for (const [table, column, definition] of ADDED_COLUMNS) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (cols.length && !cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var __hireDb: DB | undefined;
@@ -147,7 +171,9 @@ export function openDb(file: string, opts: { seedDemo?: boolean } = {}): DB {
   if (oldPrototype) {
     throw new Error(`${file} is from the single-company prototype. Delete it and restart to create a fresh database.`);
   }
+  migrate(db);
   db.exec(SCHEMA);
+  db.exec("CREATE UNIQUE INDEX IF NOT EXISTS businesses_custom_domain ON businesses(custom_domain)");
 
   const empty = !db.prepare("SELECT 1 FROM businesses LIMIT 1").get();
   if (empty && opts.seedDemo !== false) {

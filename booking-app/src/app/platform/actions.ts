@@ -55,3 +55,18 @@ export async function setStripeAccountAction(f: FormData) {
   getDb().prepare("UPDATE businesses SET stripe_account_id = ? WHERE id = ?").run(account || null, id);
   revalidatePath("/platform");
 }
+
+const DOMAIN_RE = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/;
+
+export async function setCustomDomainAction(f: FormData) {
+  await requirePlatform();
+  const id = Number(f.get("id"));
+  const domain = String(f.get("custom_domain") ?? "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "");
+  if (domain && !DOMAIN_RE.test(domain)) return;
+  try {
+    getDb().prepare("UPDATE businesses SET custom_domain = ? WHERE id = ?").run(domain || null, id);
+  } catch {
+    return; // already used by another company
+  }
+  revalidatePath("/platform");
+}

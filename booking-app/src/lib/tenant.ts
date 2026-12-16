@@ -14,7 +14,8 @@ export function loadBusiness(slug: string): Business {
 
 export async function isAdminOf(business: Business): Promise<boolean> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  return readSessionToken(token) === business.id;
+  const session = readSessionToken(token);
+  return session?.businessId === business.id && session.version === business.session_version;
 }
 
 /** For admin pages and actions: returns the business, or sends the visitor to the login page. */

@@ -37,12 +37,18 @@ cd booking-app
 npm install
 cp .env.example .env.local   # set ADMIN_PASSWORD and PLATFORM_PASSWORD; Stripe keys optional
 npm run dev                  # http://localhost:3000, demo company at /demo
-npm test                     # 29 tests: pricing, dates, double bookings, messages, daily job, separate companies
+npm test                     # 35 tests: pricing, dates, double bookings, messages, daily job, separate companies, password reset, own domains
 ```
 
 The first time it runs, it creates a demo company at `/demo` with four inflatables and three South Yorkshire delivery areas. The database is a single file at `data/app.db`; delete it to start again. A database from the earlier single-company version must be deleted.
 
 With `ROOT_DOMAIN=example.co.uk`, each company is also served at its own subdomain, e.g. `cream-castles.example.co.uk`.
+
+**Own domains**: on `/platform`, set a company's own domain (e.g. `www.creamcastles.co.uk`). Once their domain's DNS points at this server, it shows their booking site.
+
+**Card payments (Stripe Connect)**: each hire company clicks *Connect with Stripe* on their Card payments page, signs up with Stripe, and deposits then go straight into their own account. Set `PLATFORM_FEE_PENCE` to keep a fee from each deposit. In production, card bookings are refused until the company has connected.
+
+**Forgotten passwords**: the login page has a reset link. It's emailed to the company's bookings address, works once, and lasts an hour. Changing the password logs out every other device.
 
 **Without Stripe keys** the app runs in test mode: bookings are confirmed and clearly marked "simulated", and no money moves.
 **Emails and texts** are saved on the Emails and texts page but not sent until you add Resend (email) or Twilio (text) keys.
@@ -57,9 +63,6 @@ All styling is in [`src/app/globals.css`](src/app/globals.css). Colours, fonts a
 
 ## Not built yet
 
-- Stripe Connect sign-up for hire companies (for now you paste their `acct_...` id on /platform)
-- Companies' own domain names (subdomains work)
-- Password reset by email
 - Extras and bundles in one booking, time slots, multi-day hire
 - Website pages beyond booking, and moving firms over from other systems
 - Automatic PIPA checks through PIPA's API, and wind warnings
@@ -74,4 +77,4 @@ All styling is in [`src/app/globals.css`](src/app/globals.css). Colours, fonts a
 
 ## Screenshots
 
-`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, mobile, emails and texts, the platform page, and a company's admin.
+`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, mobile, emails and texts, the platform page, a company’s admin, and the card payments page.

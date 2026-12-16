@@ -24,6 +24,43 @@ export function stripe(): Stripe {
   return client;
 }
 
+/** Optional platform fee per booking, taken from the deposit (e.g. PLATFORM_FEE_PENCE=200 for £2). */
+export function platformFeePence(depositPence: number): number {
+  const fee = parseInt(process.env.PLATFORM_FEE_PENCE || "0", 10);
+  return Number.isFinite(fee) && fee > 0 && fee < depositPence ? fee : 0;
+}
+
+export type ConnectStatus = { connected: false } | { connected: true; ready: boolean; detailsSubmitted: boolean; accountId: string };
+
+/** Starts (or continues) a hire company's Stripe sign-up. Returns the account id and the Stripe page to send them to. */
+export async function startConnectOnboarding(business: Business): Promise<{ accountId: string; url: string }> {
+  let accountId = business.stripe_account_id;
+  if (!accountId) {
+    const account = await stripe().accounts.create({
+      type: "standard",
+      country: "GB",
+      email: business.email || undefined,
+      business_profile: { name: business.business_name, mcc: "7999" }, // 7999: recreation services
+      metadata: { business_slug: business.slug },
+    });
+    accountId = account.id;
+  }
+  const back = `${appUrl()}/${business.slug}/admin/payments`;
+  const link = await stripe().accountLinks.create({
+    account: accountId,
+    type: "account_onboarding",
+    refresh_url: `${back}?refresh=1`,
+    return_url: back,
+  });
+  return { accountId, url: link.url };
+}
+
+export async function connectStatus(business: Business): Promise<ConnectStatus> {
+  if (!business.stripe_account_id) return { connected: false };
+  const a = await stripe().accounts.retrieve(business.stripe_account_id);
+  return { connected: true, ready: Boolean(a.charges_enabled), detailsSubmitted: Boolean(a.details_submitted), accountId: a.id };
+}
+
 export function appUrl(): string {
   return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 }
@@ -51,6 +88,10 @@ export async function createDepositCheckout(booking: Booking, product: Product, 
     payment_intent_data: {
       setup_future_usage: "off_session",
       metadata: { booking_ref: booking.ref, kind: "deposit" },
+      // The platform's fee, only possible when the money goes to the hire company's own connected account.
+      ...(business.stripe_account_id && platformFeePence(booking.deposit_pence)
+        ? { application_fee_amount: platformFeePence(booking.deposit_pence) }
+        : {}),
     },
     custom_text: {
       submit: {

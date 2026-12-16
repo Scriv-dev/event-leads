@@ -31,22 +31,37 @@ function sign(payload: string): string {
   return crypto.createHmac("sha256", secret()).update(payload).digest("base64url");
 }
 
-/** A signed token saying "logged in as admin of business N until time T". */
-export function createSessionToken(businessId: number, now = Date.now()): string {
-  const payload = `${businessId}.${now + SESSION_DAYS * 86_400_000}`;
+/**
+ * A signed token saying "logged in as admin of business N until time T". It carries the business's session
+ * version, which goes up whenever the password changes, so changing the password logs out every device.
+ */
+export function createSessionToken(businessId: number, version: number, now = Date.now()): string {
+  const payload = `${businessId}.${version}.${now + SESSION_DAYS * 86_400_000}`;
   return `${payload}.${sign(payload)}`;
 }
 
-/** Returns the business id the token is valid for, or null. */
-export function readSessionToken(token: string | undefined, now = Date.now()): number | null {
+export type Session = { businessId: number; version: number };
+
+/** Returns who the token is for, or null if it's missing, tampered with or expired. */
+export function readSessionToken(token: string | undefined, now = Date.now()): Session | null {
   if (!token) return null;
   const parts = token.split(".");
-  if (parts.length !== 3) return null;
-  const [id, expires, sig] = parts;
-  const expected = sign(`${id}.${expires}`);
+  if (parts.length !== 4) return null;
+  const [id, version, expires, sig] = parts;
+  const expected = sign(`${id}.${version}.${expires}`);
   if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
   if (Number(expires) < now) return null;
-  return Number(id);
+  return { businessId: Number(id), version: Number(version) };
+}
+
+/** Password reset links: a random token emailed to the company; only its hash is stored. */
+export function newResetToken(): { token: string; hash: string } {
+  const token = crypto.randomBytes(32).toString("base64url");
+  return { token, hash: hashResetToken(token) };
+}
+
+export function hashResetToken(token: string): string {
+  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 export const SESSION_MAX_AGE = SESSION_DAYS * 86_400;

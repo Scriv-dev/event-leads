@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { listBusinesses } from "@/lib/store";
-import { setStripeAccountAction } from "./actions";
+import { setCustomDomainAction, setStripeAccountAction } from "./actions";
 import { CreateBusinessForm } from "./CreateBusinessForm";
 
 export default function PlatformPage() {
@@ -20,7 +20,7 @@ export default function PlatformPage() {
       <div style={{ overflowX: "auto" }}>
         <table className="table" style={{ marginBottom: "2rem" }}>
           <thead>
-            <tr><th>Company</th><th>Site</th><th className="num">Bookings</th><th>Stripe account</th></tr>
+            <tr><th>Company</th><th>Site</th><th className="num">Bookings</th><th>Own domain</th><th>Stripe account</th></tr>
           </thead>
           <tbody>
             {businesses.map((b) => (
@@ -28,6 +28,14 @@ export default function PlatformPage() {
                 <td>{b.business_name}<br /><span className="hint">{b.email}</span></td>
                 <td><Link href={`/${b.slug}`}>/{b.slug}</Link> · <Link href={`/${b.slug}/admin`}>admin</Link></td>
                 <td className="num">{counts.get(b.id) ?? 0}</td>
+                <td>
+                  <form action={setCustomDomainAction} className="inline-form">
+                    <input type="hidden" name="id" value={b.id} />
+                    <label className="sr-only" htmlFor={`dom${b.id}`}>Own domain for {b.business_name}</label>
+                    <input id={`dom${b.id}`} name="custom_domain" type="text" placeholder="www.example.co.uk" defaultValue={b.custom_domain ?? ""} />
+                    <button className="btn btn-small" type="submit">Save</button>
+                  </form>
+                </td>
                 <td>
                   <form action={setStripeAccountAction} className="inline-form">
                     <input type="hidden" name="id" value={b.id} />

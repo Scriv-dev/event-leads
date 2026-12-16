@@ -44,3 +44,7 @@ These come from the research report and from what hire companies asked for in BC
 - [ ] Staff accounts and roles, and multiple depots
 - [ ] Data export at any time (a selling point: no lock-in)
 - [ ] A directory where parents can find local hire companies
+
+## Idea: AI message assistant (from Simon, 16 Dec 2026)
+
+An AI reads incoming customer messages (texts, emails, website chat). Anything about a booking or money (new bookings, changes, cancellations, refunds, payment problems) gets passed to the hire company owner **immediately** as a text or alert. Everything else (general questions, opening hours, "do you deliver to…?") the AI can answer itself or leave for later.

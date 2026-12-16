@@ -4,7 +4,8 @@ import { createBooking, monthAvailability, type BookingInput } from "@/lib/booki
 import { openDb, seedDemoBusiness, type DB } from "@/lib/db";
 import { confirmAndNotify, runDaily } from "@/lib/lifecycle";
 import { listMessages } from "@/lib/notify";
-import { findZoneForOutward, getBusinessBySlug, getProductBySlug, listBookings, listProducts } from "@/lib/store";
+import { findZoneForOutward, getBusinessByDomain, getBusinessBySlug, getProductBySlug, listBookings, listProducts } from "@/lib/store";
+import { completeReset, requestReset, setPassword } from "@/lib/passwords";
 
 const NOW = new Date("2026-12-16T12:00:00Z");
 let db: DB;
@@ -97,10 +98,64 @@ describe("admin logins", () => {
   });
 
   it("issues logins that only work for one company and expire", () => {
-    const token = createSessionToken(a, Date.now());
-    expect(readSessionToken(token)).toBe(a);
+    const token = createSessionToken(a, 1, Date.now());
+    expect(readSessionToken(token)).toEqual({ businessId: a, version: 1 });
     expect(readSessionToken(token.replace(/^\d+/, String(b)))).toBeNull(); // tampered
     expect(readSessionToken(token, Date.now() + 15 * 86_400_000)).toBeNull(); // expired
     expect(readSessionToken(undefined)).toBeNull();
+  });
+});
+
+describe("password reset", () => {
+  function resetLink(): string {
+    const m = listMessages(db, a).find((x) => x.kind === "password_reset");
+    return new URL(m!.body.match(/https?:\/\/\S+/)![0]).searchParams.get("token")!;
+  }
+
+  it("emails a one-time link to the company's own address", async () => {
+    db.prepare("UPDATE businesses SET email = 'alpha@example.com' WHERE id = ?").run(a);
+    await requestReset(db, "alpha");
+    const msg = listMessages(db, a).find((x) => x.kind === "password_reset")!;
+    expect(msg.recipient).toBe("alpha@example.com");
+    const token = resetLink();
+    expect(completeReset(db, "alpha", token, "short").ok).toBe(false);
+    expect(completeReset(db, "bravo", token, "new-password-123").ok).toBe(false); // other company's link
+    expect(completeReset(db, "alpha", token, "new-password-123").ok).toBe(true);
+    expect(verifyPassword("new-password-123", getBusinessBySlug(db, "alpha")!.admin_password_hash)).toBe(true);
+    expect(completeReset(db, "alpha", token, "another-password-1").ok).toBe(false); // used once only
+  });
+
+  it("expires links after an hour and limits how many can be sent", async () => {
+    const now = new Date();
+    await requestReset(db, "alpha", now);
+    const token = resetLink();
+    expect(completeReset(db, "alpha", token, "new-password-123", new Date(now.getTime() + 61 * 60_000)).ok).toBe(false);
+    await requestReset(db, "alpha", now);
+    await requestReset(db, "alpha", now);
+    await requestReset(db, "alpha", now);
+    expect(listMessages(db, a).filter((x) => x.kind === "password_reset")).toHaveLength(3);
+  });
+
+  it("says nothing about companies that don't exist", async () => {
+    await expect(requestReset(db, "no-such-company")).resolves.toBeUndefined();
+  });
+
+  it("logs out every device when the password changes", () => {
+    const before = getBusinessBySlug(db, "alpha")!.session_version;
+    setPassword(db, a, "changed-password-1");
+    expect(getBusinessBySlug(db, "alpha")!.session_version).toBe(before + 1);
+  });
+});
+
+describe("own domains", () => {
+  it("finds the company that owns a domain", () => {
+    db.prepare("UPDATE businesses SET custom_domain = 'www.alpha-castles.co.uk' WHERE id = ?").run(a);
+    expect(getBusinessByDomain(db, "WWW.Alpha-Castles.co.uk")?.slug).toBe("alpha");
+    expect(getBusinessByDomain(db, "www.other.co.uk")).toBeUndefined();
+  });
+
+  it("won't let two companies claim the same domain", () => {
+    db.prepare("UPDATE businesses SET custom_domain = 'www.alpha-castles.co.uk' WHERE id = ?").run(a);
+    expect(() => db.prepare("UPDATE businesses SET custom_domain = 'www.alpha-castles.co.uk' WHERE id = ?").run(b)).toThrow();
   });
 });
