@@ -149,7 +149,7 @@ export function getBookingByRef(db: DB, ref: string): Booking | undefined {
 export function listBookings(db: DB, businessId: number, fromDate: string): (Booking & { product_name: string; extras_text: string | null })[] {
   return db
     .prepare(
-      `SELECT b.*, p.name AS product_name,
+      `SELECT b.*, p.name || COALESCE((SELECT ' + ' || GROUP_CONCAT(bi.name, ' + ') FROM booking_items bi WHERE bi.booking_id = b.id), '') AS product_name,
          (SELECT GROUP_CONCAT(CASE WHEN be.qty > 1 THEN be.qty || ' × ' || be.name ELSE be.name END, ', ')
             FROM booking_extras be WHERE be.booking_id = b.id) AS extras_text
        FROM bookings b JOIN products p ON p.id = b.product_id
@@ -199,4 +199,11 @@ export function listBundles(db: DB, businessId: number, opts: { productId?: numb
 
 export function listBookingExtras(db: DB, bookingId: number): BookingExtra[] {
   return db.prepare("SELECT * FROM booking_extras WHERE booking_id = ? ORDER BY name").all(bookingId) as BookingExtra[];
+}
+
+export type BookingItem = { booking_id: number; product_id: number; name: string; unit_pence: number };
+
+/** The extra inflatables on a booking (not the main one). */
+export function listBookingItems(db: DB, bookingId: number): BookingItem[] {
+  return db.prepare("SELECT * FROM booking_items WHERE booking_id = ? ORDER BY name").all(bookingId) as BookingItem[];
 }

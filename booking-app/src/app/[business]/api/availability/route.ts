@@ -1,10 +1,10 @@
 import { NextResponse } from "next/server";
-import { checkDate, extrasLeft, monthAvailability } from "@/lib/bookings";
+import { checkDate, extrasLeft, monthAvailability, productsFree } from "@/lib/bookings";
 import { getDb } from "@/lib/db";
 import { getBusinessBySlug, getProduct } from "@/lib/store";
 
 // ?product=ID&month=YYYY-MM: which days the inflatable is free.
-// ?date=YYYY-MM-DD: how many of each extra are left that day (null = no limit).
+// ?date=YYYY-MM-DD: how many of each extra are left that day (null = no limit), and which inflatables are free.
 export async function GET(req: Request, { params }: { params: Promise<{ business: string }> }) {
   const url = new URL(req.url);
   const db = getDb();
@@ -14,7 +14,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ business
   const date = url.searchParams.get("date");
   if (date !== null) {
     if (checkDate(date)) return NextResponse.json({ error: "Bad date" }, { status: 400 });
-    return NextResponse.json({ date, extrasLeft: extrasLeft(db, business.id, date) });
+    return NextResponse.json({ date, extrasLeft: extrasLeft(db, business.id, date), productsFree: productsFree(db, business.id, date) });
   }
 
   const month = url.searchParams.get("month") ?? "";

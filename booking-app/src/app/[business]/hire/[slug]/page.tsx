@@ -4,7 +4,7 @@ import { BookingForm } from "@/components/BookingForm";
 import { getDb } from "@/lib/db";
 import { parsePostcode } from "@/lib/postcode";
 import { quote } from "@/lib/pricing";
-import { findZoneForOutward, getProductBySlug, listBundles, listExtras } from "@/lib/store";
+import { findZoneForOutward, getProductBySlug, listBundles, listExtras, listProducts } from "@/lib/store";
 import { loadBusiness } from "@/lib/tenant";
 import { stripeEnabled } from "@/lib/stripe";
 
@@ -75,6 +75,9 @@ export default async function ProductPage({
           id: b.id, name: b.name, description: b.description, discountPence: b.discount_pence,
           extras: b.extras.map((i) => ({ extraId: i.extra_id, qty: i.qty })),
         }))}
+        others={listProducts(db, settings.id)
+          .filter((p) => p.id !== product.id)
+          .map((p) => ({ id: p.id, name: p.name, pricePence: p.price_pence, sizeText: p.size_text }))}
         vatRegistered={Boolean(settings.vat_registered)}
         balanceDueDays={settings.balance_due_days_before}
         stripeOn={stripeEnabled()}

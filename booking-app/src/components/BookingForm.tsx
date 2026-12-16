@@ -7,6 +7,7 @@ import { quote } from "@/lib/pricing";
 type Day = { date: string; available: boolean; reason?: string };
 export type FormExtra = { id: number; name: string; description: string; pricePence: number; maxPerBooking: number };
 export type FormBundle = { id: number; name: string; description: string; discountPence: number; extras: { extraId: number; qty: number }[] };
+export type FormOtherProduct = { id: number; name: string; pricePence: number; sizeText: string };
 export type PricingInputs = {
   productPence: number;
   zone: { charge_pence: number; min_order_pence: number };
@@ -34,6 +35,7 @@ export function BookingForm(props: {
   pricing: PricingInputs;
   extras: FormExtra[];
   bundles: FormBundle[];
+  others: FormOtherProduct[];
   vatRegistered: boolean;
   balanceDueDays: number;
   stripeOn: boolean;
@@ -42,12 +44,18 @@ export function BookingForm(props: {
   const [bundleId, setBundleId] = useState<number | null>(null);
   const [qty, setQty] = useState<Record<number, number>>({});
   const [left, setLeft] = useState<Record<number, number | null>>({});
+  const [more, setMore] = useState<number[]>([]);
+  const [free, setFree] = useState<Record<number, boolean>>({});
+  const added = props.others.filter((o) => more.includes(o.id));
   const bundle = props.bundles.find((b) => b.id === bundleId) ?? null;
   const inBundle = (extraId: number) => bundle?.extras.find((i) => i.extraId === extraId)?.qty ?? 0;
   const chosenQty = (extraId: number) => Math.max(qty[extraId] ?? 0, inBundle(extraId));
   const picked = props.extras.filter((e) => chosenQty(e.id) > 0);
   const q = quote({ price_pence: pricing.productPence }, pricing.zone, pricing.settings, {
-    extras: picked.map((e) => ({ unitPence: e.pricePence, qty: chosenQty(e.id) })),
+    extras: [
+      ...added.map((o) => ({ unitPence: o.pricePence, qty: 1 })),
+      ...picked.map((e) => ({ unitPence: e.pricePence, qty: chosenQty(e.id) })),
+    ],
     discountPence: bundle?.discountPence ?? 0,
   });
   const [month, setMonth] = useState(() => monthKey(new Date()));
@@ -70,16 +78,22 @@ export function BookingForm(props: {
   }, [month, product.id, refresh, props.base]);
 
   useEffect(() => {
-    if (!date || props.extras.length === 0) return;
+    if (!date || (props.extras.length === 0 && props.others.length === 0)) return;
     let live = true;
     fetch(`${props.base}/api/availability?date=${date}`)
       .then((r) => r.json())
-      .then((d) => live && setLeft(d.extrasLeft ?? {}))
+      .then((d) => {
+        if (!live) return;
+        setLeft(d.extrasLeft ?? {});
+        setFree(d.productsFree ?? {});
+      })
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [date, props.base, props.extras.length, refresh]);
+  }, [date, props.base, props.extras.length, props.others.length, refresh]);
+
+  const otherTaken = (o: FormOtherProduct) => date !== null && free[o.id] === false;
 
   const soldOut = (e: FormExtra) => date !== null && left[e.id] !== undefined && left[e.id] !== null && (left[e.id] as number) < Math.max(1, chosenQty(e.id));
 
@@ -119,13 +133,14 @@ export function BookingForm(props: {
           signedName: f.get("signedName"),
           marketingOptIn: f.get("marketingOptIn") === "on",
           extras: picked.map((e) => ({ extraId: e.id, qty: chosenQty(e.id) })),
+          moreProductIds: more,
           bundleId,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError({ message: data.error ?? "Something went wrong. Please try again.", field: data.field });
-        if (data.field === "date" || data.field === "extras") {
+        if (data.field === "date" || data.field === "extras" || data.field === "more") {
           if (data.field === "date") setDate(null);
           setRefresh((n) => n + 1); // someone may have just booked it: reload the calendar
         }
@@ -190,6 +205,39 @@ export function BookingForm(props: {
           {fieldError("date")}
           {date && <p className="notice notice-ok">{prettyDate(date)} is available.</p>}
         </section>
+
+        {props.others.length > 0 && (
+          <section className="card" style={{ marginTop: "1rem" }} aria-labelledby="more-title">
+            <h2 id="more-title">Add another inflatable</h2>
+            <p className="hint">Delivered and set up on the same day, for one delivery charge.</p>
+            {props.others.map((o) => {
+              const taken = otherTaken(o);
+              return (
+                <div key={o.id} className="extra-row">
+                  <label className="check" style={{ flex: 1 }}>
+                    <input
+                      type="checkbox"
+                      checked={more.includes(o.id)}
+                      disabled={taken && !more.includes(o.id)}
+                      onChange={(ev) => setMore(ev.target.checked ? [...more, o.id] : more.filter((id) => id !== o.id))}
+                    />
+                    <span>
+                      {o.name} <strong>{formatGBP(o.pricePence)}</strong>
+                      {taken && <span className="badge badge-error"> booked that day</span>}
+                      {o.sizeText && (
+                        <>
+                          <br />
+                          <span className="hint">{o.sizeText}</span>
+                        </>
+                      )}
+                    </span>
+                  </label>
+                </div>
+              );
+            })}
+            {fieldError("more")}
+          </section>
+        )}
 
         {(props.bundles.length > 0 || props.extras.length > 0) && (
           <section className="card" style={{ marginTop: "1rem" }} aria-labelledby="extras-title">
@@ -360,7 +408,7 @@ export function BookingForm(props: {
           </p>
         )}
         <p style={{ marginTop: "1rem" }}>
-          <button className="btn" type="submit" disabled={submitting || !q.ok || picked.some(soldOut)}>
+          <button className="btn" type="submit" disabled={submitting || !q.ok || picked.some(soldOut) || added.some(otherTaken)}>
             {submitting ? "Please wait…" : q.ok ? `Pay ${formatGBP(q.depositPence)} deposit` : "Pay deposit"}
           </button>
         </p>
@@ -385,6 +433,12 @@ export function BookingForm(props: {
               <td>{product.name}</td>
               <td>{formatGBP(pricing.productPence)}</td>
             </tr>
+            {added.map((o) => (
+              <tr key={`p${o.id}`}>
+                <td>{o.name}</td>
+                <td>{formatGBP(o.pricePence)}</td>
+              </tr>
+            ))}
             {picked.map((e) => (
               <tr key={e.id}>
                 <td>{chosenQty(e.id) > 1 ? `${chosenQty(e.id)} × ` : ""}{e.name}</td>

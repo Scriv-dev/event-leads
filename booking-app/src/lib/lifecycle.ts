@@ -4,7 +4,7 @@
 import { addDaysISO, confirmBooking, recordBalancePaid, todayISO } from "./bookings";
 import type { DB } from "./db";
 import { sendAll, templates } from "./notify";
-import { type Booking, getBookingByRef, getBusiness, getProduct, listBusinesses, listBookingExtras } from "./store";
+import { type Booking, getBookingByRef, getBusiness, getProduct, listBusinesses, listBookingExtras, listBookingItems } from "./store";
 import { chargeBalance, stripeEnabled } from "./stripe";
 
 function ctx(db: DB, booking: Booking) {
@@ -13,6 +13,7 @@ function ctx(db: DB, booking: Booking) {
     product: getProduct(db, booking.product_id)!,
     settings: getBusiness(db, booking.business_id)!,
     extras: listBookingExtras(db, booking.id),
+    items: listBookingItems(db, booking.id),
   };
 }
 

@@ -5,7 +5,7 @@
 
 import type { DB } from "./db";
 import { formatGBP } from "./money";
-import type { Booking, BookingExtra, Product, Settings } from "./store";
+import type { Booking, BookingExtra, BookingItem, Product, Settings } from "./store";
 
 export type Channel = "email" | "sms";
 export type Message = { kind: string; channel: Channel; to: string; subject: string; body: string };
@@ -34,16 +34,16 @@ function appUrl() {
   return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 }
 
-type Ctx = { booking: Booking; product: Product; settings: Settings; extras?: BookingExtra[] };
+type Ctx = { booking: Booking; product: Product; settings: Settings; extras?: BookingExtra[]; items?: BookingItem[] };
 
 export function extrasLine(extras: BookingExtra[] = []): string {
   return extras.map((e) => `${e.qty > 1 ? `${e.qty} × ` : ""}${e.name}`).join(", ");
 }
 
-function details({ booking: b, product: p, extras }: Ctx) {
+function details({ booking: b, product: p, extras, items }: Ctx) {
   return [
     `Booking reference: ${b.ref}`,
-    `Inflatable: ${p.name}`,
+    items?.length ? `Inflatables: ${[p.name, ...items.map((i) => i.name)].join(", ")}` : `Inflatable: ${p.name}`,
     ...(extras?.length ? [`Extras: ${extrasLine(extras)}`] : []),
     ...(b.discount_pence ? [`Package saving: ${formatGBP(b.discount_pence)}`] : []),
     `Date: ${prettyDate(b.event_date)}`,
@@ -52,6 +52,12 @@ function details({ booking: b, product: p, extras }: Ctx) {
     `Paid so far: ${formatGBP(b.paid_pence)}`,
     `Balance: ${b.total_pence - b.paid_pence > 0 ? formatGBP(b.total_pence - b.paid_pence) : "nothing, paid in full"}`,
   ].join("\n");
+}
+
+/** "Princess Castle" or "Princess Castle and Ball Pond", for subjects and texts. */
+function names({ product, items }: Ctx): string {
+  const all = [product.name, ...(items ?? []).map((i) => i.name)];
+  return all.length === 1 ? all[0] : `${all.slice(0, -1).join(", ")} and ${all[all.length - 1]}`;
 }
 
 function signoff(s: Settings) {
@@ -68,7 +74,7 @@ export const templates = {
         kind: "confirmation",
         channel: "email",
         to: b.customer_email,
-        subject: `You're booked: ${p.name} on ${prettyDate(b.event_date)}`,
+        subject: `You're booked: ${names(ctx)} on ${prettyDate(b.event_date)}`,
         body:
           `Hi ${b.customer_name},\n\nThanks for booking with ${s.business_name}. Here are your details:\n\n${details(ctx)}\n\n` +
           (balance > 0
@@ -81,7 +87,7 @@ export const templates = {
         kind: "new_booking_alert",
         channel: "email",
         to: s.email,
-        subject: `New booking: ${p.name} on ${b.event_date} (${b.postcode})`,
+        subject: `New booking: ${names(ctx)} on ${b.event_date} (${b.postcode})`,
         body: `New booking from ${b.customer_name} (${b.customer_phone}, ${b.customer_email}).\n\n${details(ctx)}\n\nSee the diary: ${appUrl()}/${s.slug}/admin`,
       },
     ];
@@ -92,7 +98,7 @@ export const templates = {
         channel: "sms",
         to: mobile,
         subject: "",
-        body: `${s.business_name}: you're booked! ${p.name} on ${prettyDate(b.event_date)}. Ref ${b.ref}. Details sent by email.`,
+        body: `${s.business_name}: you're booked! ${names(ctx)} on ${prettyDate(b.event_date)}. Ref ${b.ref}. Details sent by email.`,
       });
     }
     return msgs;
@@ -105,9 +111,9 @@ export const templates = {
         kind: "reminder",
         channel: "email",
         to: b.customer_email,
-        subject: `See you soon: ${p.name} on ${prettyDate(b.event_date)}`,
+        subject: `See you soon: ${names(ctx)} on ${prettyDate(b.event_date)}`,
         body:
-          `Hi ${b.customer_name},\n\nJust a reminder that we're bringing the ${p.name} on ${prettyDate(b.event_date)} to ${b.address_line}, ${b.postcode}.\n\n` +
+          `Hi ${b.customer_name},\n\nJust a reminder that we're bringing the ${names(ctx)} on ${prettyDate(b.event_date)} to ${b.address_line}, ${b.postcode}.\n\n` +
           `Before we arrive:\n- Clear the area and make sure there's a power socket within 25 metres.\n- An adult needs to supervise at all times.\n` +
           `- If it gets very windy (over ${s.max_wind_mph} mph), it can't be used safely. We'll be in touch if the forecast looks bad.\n\n${details(ctx)}` +
           signoff(s),
@@ -120,7 +126,7 @@ export const templates = {
         channel: "sms",
         to: mobile,
         subject: "",
-        body: `${s.business_name}: see you on ${prettyDate(b.event_date)} with the ${p.name}! Please have a clear space and a power socket ready.`,
+        body: `${s.business_name}: see you on ${prettyDate(b.event_date)} with the ${names(ctx)}! Please have a clear space and a power socket ready.`,
       });
     }
     return msgs;
@@ -133,7 +139,7 @@ export const templates = {
         kind: "balance_paid",
         channel: "email",
         to: b.customer_email,
-        subject: `Paid in full: ${p.name} on ${prettyDate(b.event_date)}`,
+        subject: `Paid in full: ${names(ctx)} on ${prettyDate(b.event_date)}`,
         body: `Hi ${b.customer_name},\n\nWe've taken the balance, so your booking is now paid in full. Nothing more to pay.\n\n${details(ctx)}` + signoff(s),
       },
     ];
@@ -149,7 +155,7 @@ export const templates = {
         to: b.customer_email,
         subject: `Please confirm your balance payment for ${prettyDate(b.event_date)}`,
         body:
-          `Hi ${b.customer_name},\n\nWe tried to take the balance of ${amount} for your ${p.name} booking, but your bank needs you to confirm it.\n\n` +
+          `Hi ${b.customer_name},\n\nWe tried to take the balance of ${amount} for your ${names(ctx)} booking, but your bank needs you to confirm it.\n\n` +
           `Pay securely here: ${link}\n\n${details(ctx)}` +
           signoff(s),
       },

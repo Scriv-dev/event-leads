@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { confirmAndNotify } from "@/lib/lifecycle";
 import { getDb } from "@/lib/db";
 import { formatGBP } from "@/lib/money";
-import { getBookingByRef, getProduct, listBookingExtras } from "@/lib/store";
+import { getBookingByRef, getProduct, listBookingExtras, listBookingItems } from "@/lib/store";
 import { extrasLine } from "@/lib/notify";
 import { loadBusiness } from "@/lib/tenant";
 import { readDepositSession, stripeEnabled } from "@/lib/stripe";
@@ -36,6 +36,7 @@ export default async function BookingPage({
 
   const product = getProduct(db, booking.product_id)!;
   const extras = listBookingExtras(db, booking.id);
+  const items = listBookingItems(db, booking.id);
   const date = new Date(`${booking.event_date}T12:00:00`).toLocaleDateString("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -66,7 +67,7 @@ export default async function BookingPage({
       </p>
       <table className="table">
         <tbody>
-          <tr><th scope="row">Inflatable</th><td>{product.name}</td></tr>
+          <tr><th scope="row">{items.length ? "Inflatables" : "Inflatable"}</th><td>{[product.name, ...items.map((i) => i.name)].join(", ")}</td></tr>
           {extras.length > 0 && <tr><th scope="row">Extras</th><td>{extrasLine(extras)}</td></tr>}
           {booking.discount_pence > 0 && <tr><th scope="row">Package saving</th><td>{formatGBP(booking.discount_pence)}</td></tr>}
           <tr><th scope="row">Date</th><td>{date}</td></tr>

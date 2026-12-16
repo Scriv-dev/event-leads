@@ -141,6 +141,16 @@ CREATE TABLE IF NOT EXISTS bundle_extras (
   PRIMARY KEY (bundle_id, extra_id)
 );
 
+-- More inflatables on the same booking, beyond the main one in bookings.product_id (one of each).
+CREATE TABLE IF NOT EXISTS booking_items (
+  booking_id INTEGER NOT NULL REFERENCES bookings(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  name TEXT NOT NULL,
+  unit_pence INTEGER NOT NULL,
+  PRIMARY KEY (booking_id, product_id)
+);
+CREATE INDEX IF NOT EXISTS booking_items_product ON booking_items(product_id);
+
 -- Extras on each booking, with the name and price at the time of booking.
 CREATE TABLE IF NOT EXISTS booking_extras (
   booking_id INTEGER NOT NULL REFERENCES bookings(id),
