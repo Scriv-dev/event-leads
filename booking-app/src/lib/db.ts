@@ -77,7 +77,34 @@ CREATE TABLE IF NOT EXISTS bookings (
 );
 
 CREATE INDEX IF NOT EXISTS bookings_product_date ON bookings(product_id, event_date, status);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY,
+  booking_ref TEXT,
+  kind TEXT NOT NULL,
+  channel TEXT NOT NULL CHECK (channel IN ('email','sms')),
+  recipient TEXT NOT NULL,
+  subject TEXT NOT NULL DEFAULT '',
+  body TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('sent','test','failed')),
+  error TEXT,
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS messages_booking ON messages(booking_ref, kind);
 `;
+
+// Columns added after the first version. Added to older databases on start-up.
+const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
+  ["bookings", "reminder_sent_at", "TEXT"],
+  ["bookings", "balance_attempted_on", "TEXT"],
+];
+
+function migrate(db: Database.Database) {
+  for (const [table, column, definition] of ADDED_COLUMNS) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+    if (!cols.some((c) => c.name === column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}
 
 const SEED = `
 INSERT INTO settings (id, business_name, phone, email, vat_registered)
@@ -107,6 +134,7 @@ export function openDb(file: string): DB {
   db.pragma("foreign_keys = ON");
   db.pragma("busy_timeout = 5000");
   db.exec(SCHEMA);
+  migrate(db);
   const hasSettings = db.prepare("SELECT 1 FROM settings WHERE id = 1").get();
   if (!hasSettings) db.exec(SEED);
   return db;

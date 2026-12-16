@@ -35,8 +35,10 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 
 - [x] Core booking system ([`booking-app/`](../booking-app/)): live availability, no double bookings, full price from the postcode, Stripe deposit plus balance, safety-test blocking, hire company diary and setup
 - [ ] Try Stripe payments with real Stripe test keys
-- [ ] Emails: booking confirmation and balance reminder
-- [ ] Daily job to take balances automatically
+- [x] Emails and texts: confirmation, party reminder, balance receipt, balance link, new-booking alert to the hire company
+- [x] Daily job to take balances automatically and send reminders
+- [ ] Connect Resend (email) and Twilio (texts) and send test messages
+- [ ] Set up a scheduler to run the daily job
 - [ ] Extras and bundles in one booking
 - [ ] Support more than one hire company
 - [ ] Show it to hire companies

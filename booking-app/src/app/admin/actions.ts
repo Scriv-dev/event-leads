@@ -1,11 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { cancelBooking, recordBalancePaid } from "@/lib/bookings";
+import { cancelBooking } from "@/lib/bookings";
+import { takeBalance } from "@/lib/lifecycle";
 import { getDb } from "@/lib/db";
 import { parsePounds } from "@/lib/money";
-import { getBookingByRef, getProduct } from "@/lib/store";
-import { chargeBalance, stripeEnabled } from "@/lib/stripe";
+import { getProduct } from "@/lib/store";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string, fallback = 0) => {
@@ -15,18 +15,7 @@ const int = (f: FormData, k: string, fallback = 0) => {
 const pence = (f: FormData, k: string) => parsePounds(text(f, k)) ?? 0;
 
 export async function chargeBalanceAction(f: FormData) {
-  const db = getDb();
-  const booking = getBookingByRef(db, text(f, "ref"));
-  if (!booking || booking.status !== "confirmed") return;
-  if (!stripeEnabled() || booking.payment_mode === "simulated") {
-    recordBalancePaid(db, booking.ref); // test mode: mark as paid, no money moves
-  } else {
-    const r = await chargeBalance(booking, getProduct(db, booking.product_id)!);
-    if (r.status === "paid") recordBalancePaid(db, booking.ref);
-    else if (r.status === "needs_customer")
-      db.prepare("UPDATE bookings SET balance_payment_link = ? WHERE ref = ?").run(r.link, booking.ref);
-    else console.error(`Balance charge failed for ${booking.ref}: ${r.message}`);
-  }
+  await takeBalance(getDb(), text(f, "ref"));
   revalidatePath("/admin");
 }
 

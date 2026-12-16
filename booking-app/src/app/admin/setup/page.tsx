@@ -69,6 +69,7 @@ export default function SetupPage() {
       <nav className="admin-nav">
         <Link href="/admin">Diary</Link>
         <strong>Products, areas and settings</strong>
+        <Link href="/admin/messages">Emails and texts</Link>
       </nav>
 
       <h1>Inflatables</h1>

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import type Stripe from "stripe";
-import { confirmBooking, recordBalancePaid } from "@/lib/bookings";
+import { balancePaidAndNotify, confirmAndNotify } from "@/lib/lifecycle";
 import { getDb } from "@/lib/db";
 import { readDepositSession, stripe, stripeEnabled } from "@/lib/stripe";
 
@@ -23,10 +23,10 @@ export async function POST(req: Request) {
     if (ref && s.payment_status === "paid") {
       const db = getDb();
       if (s.metadata?.kind === "balance") {
-        recordBalancePaid(db, ref);
+        await balancePaidAndNotify(db, ref);
       } else {
         const d = await readDepositSession(s.id);
-        confirmBooking(db, ref, { amountPence: d.amountPence, customerId: d.customerId, paymentMethodId: d.paymentMethodId, checkoutSessionId: s.id });
+        await confirmAndNotify(db, ref, { amountPence: d.amountPence, customerId: d.customerId, paymentMethodId: d.paymentMethodId, checkoutSessionId: s.id });
       }
     }
   }

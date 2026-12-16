@@ -25,6 +25,7 @@ export default function AdminDiary() {
       <nav className="admin-nav">
         <strong>Diary</strong>
         <Link href="/admin/setup">Products, areas and settings</Link>
+        <Link href="/admin/messages">Emails and texts</Link>
       </nav>
       <h1>Upcoming bookings</h1>
       {!stripeEnabled() && (

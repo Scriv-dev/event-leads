@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { cancelBooking, confirmBooking, createBooking, type BookingInput } from "@/lib/bookings";
+import { cancelBooking, createBooking, type BookingInput } from "@/lib/bookings";
+import { confirmAndNotify } from "@/lib/lifecycle";
 import { getDb } from "@/lib/db";
 import { getProduct, getSettings } from "@/lib/store";
 import { createDepositCheckout, stripeEnabled } from "@/lib/stripe";
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
 
   if (!useStripe) {
     // No Stripe keys: confirm straight away and record the deposit as simulated (no money taken).
-    confirmBooking(db, booking.ref, { amountPence: booking.deposit_pence });
+    await confirmAndNotify(db, booking.ref, { amountPence: booking.deposit_pence });
     return NextResponse.json({ redirect: `/booking/${booking.ref}` });
   }
 

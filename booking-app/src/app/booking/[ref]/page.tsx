@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { confirmBooking } from "@/lib/bookings";
+import { confirmAndNotify } from "@/lib/lifecycle";
 import { getDb } from "@/lib/db";
 import { formatGBP } from "@/lib/money";
 import { getBookingByRef, getProduct, getSettings } from "@/lib/store";
@@ -22,12 +22,12 @@ export default async function BookingPage({
   if (sp.session_id && stripeEnabled() && booking.status === "pending") {
     const d = await readDepositSession(sp.session_id);
     if (d.paid && d.bookingRef === ref) {
-      booking = confirmBooking(db, ref, {
+      booking = (await confirmAndNotify(db, ref, {
         amountPence: d.amountPence,
         customerId: d.customerId,
         paymentMethodId: d.paymentMethodId,
         checkoutSessionId: sp.session_id,
-      })!;
+      }))!;
     }
   }
 

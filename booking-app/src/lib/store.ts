@@ -67,6 +67,8 @@ export type Booking = {
   stripe_customer_id: string | null;
   stripe_payment_method_id: string | null;
   balance_payment_link: string | null;
+  reminder_sent_at: string | null;
+  balance_attempted_on: string | null;
   created_at: string;
 };
 

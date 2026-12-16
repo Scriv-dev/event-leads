@@ -10,12 +10,14 @@ Online booking for a bouncy castle hire company. It's the core of the system pla
 - Clear messages explain why a date or postcode won't work: past date, too far ahead, outside the delivery area, or under the minimum order.
 - The hire agreement has a site checklist (surface, space, power) and is signed by typing their name.
 - Pay a deposit by card through Stripe. The card is saved and the balance is taken automatically before the party. If the bank asks the customer to confirm, they get a payment link.
+- Emails and texts: a booking confirmation, a reminder 2 days before the party, a receipt when the balance is paid, and a secure link if the bank needs them to confirm the balance.
 
 **For the hire company** (`/admin`, username `admin`)
 - A diary of upcoming bookings grouped by day, ready to use as a delivery sheet.
 - What's paid and what's due, with a "Take balance now" button and cancellations.
 - Inflatables with prices, how many of each you own, and **PIPA test expiry**. An inflatable can't be booked for a date after its test runs out.
 - Delivery areas by postcode (e.g. S66, S60), each with its own delivery charge and minimum order.
+- An email for every new booking, and an **Emails and texts** page showing everything sent to customers.
 - Deposit %, balance timing, cancellation and weather rules as set options, not free text. The [hire terms page](src/app/terms/page.tsx) is generated from these settings, so the wording always matches what the system does.
 
 **Underneath**
@@ -29,12 +31,16 @@ cd booking-app
 npm install
 cp .env.example .env.local   # set ADMIN_PASSWORD; Stripe keys optional
 npm run dev                  # http://localhost:3000
-npm test                     # 16 tests for pricing, dates and double bookings
+npm test                     # 21 tests: pricing, dates, double bookings, messages, daily job
 ```
 
 The demo data (four inflatables and three South Yorkshire delivery areas) loads the first time it runs. The database is a single file at `data/app.db`; delete it to start again.
 
 **Without Stripe keys** the app runs in test mode: bookings are confirmed and clearly marked "simulated", and no money moves.
+**Emails and texts** are saved on the Emails and texts page but not sent until you add Resend (email) or Twilio (text) keys.
+
+**The daily job** at `/api/cron/daily` takes balances that are due and sends party reminders. Set `CRON_SECRET` and have a scheduler call it once a day with `Authorization: Bearer <CRON_SECRET>`. It's safe to run more than once.
+
 **With Stripe test keys** (`STRIPE_SECRET_KEY`, and `STRIPE_WEBHOOK_SECRET` for the webhook at `/api/stripe/webhook`), deposits go through Stripe's test checkout.
 
 ## Changing the look
@@ -44,8 +50,6 @@ All styling is in [`src/app/globals.css`](src/app/globals.css). Colours, fonts a
 ## Not built yet
 
 - More than one hire company per installation (it's one business for now)
-- Taking the balance automatically on schedule (the code to charge it is there; it needs a daily job)
-- Emails and texts (confirmations, reminders)
 - Extras and bundles in one booking, time slots, multi-day hire
 - Website pages beyond booking, and moving firms over from other systems
 - Automatic PIPA checks through PIPA's API, and wind warnings
@@ -53,10 +57,11 @@ All styling is in [`src/app/globals.css`](src/app/globals.css). Colours, fonts a
 
 ## Before real use
 
+- Emails and texts haven't been sent through Resend or Twilio yet (no keys here). Send a few test messages to your own phone and inbox first.
 - Stripe payments are written to Stripe's documented approach but **have not been run against Stripe** yet, because this session couldn't reach Stripe. Test with Stripe test keys first.
 - The hire terms are a template: have them checked by a solicitor.
 - Add a cookie banner and privacy policy before adding any analytics.
 
 ## Screenshots
 
-`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, and mobile.
+`docs/screenshots/`: home, prices for a postcode, booking form, confirmation, admin diary, admin setup, mobile, and the emails and texts page.
