@@ -71,6 +71,8 @@ export type Booking = {
   signed_name: string;
   marketing_opt_in: number;
   items_pence: number;
+  discount_pence: number;
+  bundle_id: number | null;
   delivery_pence: number;
   total_pence: number;
   vat_pence: number;
@@ -144,11 +146,57 @@ export function getBookingByRef(db: DB, ref: string): Booking | undefined {
   return db.prepare("SELECT * FROM bookings WHERE ref = ?").get(ref) as Booking | undefined;
 }
 
-export function listBookings(db: DB, businessId: number, fromDate: string): (Booking & { product_name: string })[] {
+export function listBookings(db: DB, businessId: number, fromDate: string): (Booking & { product_name: string; extras_text: string | null })[] {
   return db
     .prepare(
-      `SELECT b.*, p.name AS product_name FROM bookings b JOIN products p ON p.id = b.product_id
+      `SELECT b.*, p.name AS product_name,
+         (SELECT GROUP_CONCAT(CASE WHEN be.qty > 1 THEN be.qty || ' × ' || be.name ELSE be.name END, ', ')
+            FROM booking_extras be WHERE be.booking_id = b.id) AS extras_text
+       FROM bookings b JOIN products p ON p.id = b.product_id
        WHERE b.business_id = ? AND b.event_date >= ? ORDER BY b.event_date, b.created_at`,
     )
-    .all(businessId, fromDate) as (Booking & { product_name: string })[];
+    .all(businessId, fromDate) as (Booking & { product_name: string; extras_text: string | null })[];
+}
+
+export type Extra = {
+  id: number;
+  business_id: number;
+  name: string;
+  description: string;
+  price_pence: number;
+  quantity: number;
+  max_per_booking: number;
+  active: number;
+};
+export type Bundle = {
+  id: number;
+  business_id: number;
+  product_id: number;
+  name: string;
+  description: string;
+  discount_pence: number;
+  active: number;
+  extras: { extra_id: number; qty: number }[];
+};
+export type BookingExtra = { booking_id: number; extra_id: number; name: string; qty: number; unit_pence: number };
+
+export function listExtras(db: DB, businessId: number, opts: { includeInactive?: boolean } = {}): Extra[] {
+  return db
+    .prepare(`SELECT * FROM extras WHERE business_id = ? ${opts.includeInactive ? "" : "AND active = 1"} ORDER BY name`)
+    .all(businessId) as Extra[];
+}
+
+export function listBundles(db: DB, businessId: number, opts: { productId?: number; includeInactive?: boolean } = {}): Bundle[] {
+  const rows = db
+    .prepare(
+      `SELECT * FROM bundles WHERE business_id = ? ${opts.includeInactive ? "" : "AND active = 1"}
+       ${opts.productId ? "AND product_id = ?" : ""} ORDER BY name`,
+    )
+    .all(...(opts.productId ? [businessId, opts.productId] : [businessId])) as Omit<Bundle, "extras">[];
+  const items = db.prepare("SELECT extra_id, qty FROM bundle_extras WHERE bundle_id = ? ORDER BY extra_id");
+  return rows.map((r) => ({ ...r, extras: items.all(r.id) as Bundle["extras"] }));
+}
+
+export function listBookingExtras(db: DB, bookingId: number): BookingExtra[] {
+  return db.prepare("SELECT * FROM booking_extras WHERE booking_id = ? ORDER BY name").all(bookingId) as BookingExtra[];
 }

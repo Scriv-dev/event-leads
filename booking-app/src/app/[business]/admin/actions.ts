@@ -215,3 +215,65 @@ export async function askHelpAction(_: HelpState, f: FormData): Promise<HelpStat
   revalidatePath(`/${business.slug}/admin/help`);
   return { flagged, sentAt: Date.now() };
 }
+
+export async function saveExtraAction(f: FormData) {
+  const business = await requireAdmin(text(f, "business"));
+  const db = getDb();
+  const id = int(f, "id");
+  const name = text(f, "name");
+  if (!name) return;
+  const values = [
+    name,
+    text(f, "description"),
+    pence(f, "price"),
+    int(f, "quantity", 1),
+    Math.max(1, int(f, "max_per_booking", 1)),
+    f.get("active") === "on" ? 1 : 0,
+  ];
+  if (id) {
+    db.prepare(
+      "UPDATE extras SET name=?, description=?, price_pence=?, quantity=?, max_per_booking=?, active=? WHERE id=? AND business_id=?",
+    ).run(...values, id, business.id);
+  } else {
+    db.prepare(
+      "INSERT INTO extras (name, description, price_pence, quantity, max_per_booking, active, business_id) VALUES (?,?,?,?,?,?,?)",
+    ).run(...values, business.id);
+  }
+  revalidatePath(`/${business.slug}/admin/setup`);
+}
+
+export async function saveBundleAction(f: FormData) {
+  const business = await requireAdmin(text(f, "business"));
+  const db = getDb();
+  const id = int(f, "id");
+  const name = text(f, "name");
+  const product = getProduct(db, int(f, "product_id"));
+  if (!name || !product || product.business_id !== business.id) return;
+  const ownExtras = new Set(
+    (db.prepare("SELECT id FROM extras WHERE business_id = ?").all(business.id) as { id: number }[]).map((r) => r.id),
+  );
+  const extraIds = f
+    .getAll("extra_ids")
+    .map((v) => parseInt(String(v), 10))
+    .filter((n) => ownExtras.has(n));
+  const values = [name, text(f, "description"), product.id, pence(f, "discount"), f.get("active") === "on" ? 1 : 0];
+  db.transaction(() => {
+    let bundleId = id;
+    if (id) {
+      const r = db
+        .prepare("UPDATE bundles SET name=?, description=?, product_id=?, discount_pence=?, active=? WHERE id=? AND business_id=?")
+        .run(...values, id, business.id);
+      if (r.changes === 0) return;
+    } else {
+      bundleId = Number(
+        db
+          .prepare("INSERT INTO bundles (name, description, product_id, discount_pence, active, business_id) VALUES (?,?,?,?,?,?)")
+          .run(...values, business.id).lastInsertRowid,
+      );
+    }
+    db.prepare("DELETE FROM bundle_extras WHERE bundle_id = ?").run(bundleId);
+    const add = db.prepare("INSERT INTO bundle_extras (bundle_id, extra_id, qty) VALUES (?, ?, 1)");
+    for (const e of extraIds) add.run(bundleId, e);
+  })();
+  revalidatePath(`/${business.slug}/admin/setup`);
+}

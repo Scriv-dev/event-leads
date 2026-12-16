@@ -58,6 +58,12 @@ export default async function AdminDiary({ params }: { params: Promise<{ busines
                       <tr key={b.id}>
                         <td>
                           {b.product_name}
+                          {b.extras_text && (
+                            <>
+                              <br />
+                              <span className="hint">+ {b.extras_text}</span>
+                            </>
+                          )}
                           <br />
                           <span className="hint">Ref {b.ref}</span>
                         </td>

@@ -6,7 +6,9 @@ import type { Product, Settings, Zone } from "./store";
 export type Quote =
   | {
       ok: true;
-      itemsPence: number;
+      itemsPence: number; // inflatable plus extras, before any package saving
+      extrasPence: number;
+      discountPence: number;
       deliveryPence: number;
       totalPence: number;
       vatPence: number;
@@ -30,18 +32,30 @@ export function depositFor(
   return Math.min(totalPence, Math.max(pct, settings.deposit_min_pence));
 }
 
-export function quote(product: Product, zone: Zone | undefined, settings: Settings): Quote {
+/** Extras the customer picked and any package saving. */
+export type AddOns = { extras?: { unitPence: number; qty: number }[]; discountPence?: number };
+
+export function quote(
+  product: Pick<Product, "price_pence">,
+  zone: Pick<Zone, "charge_pence" | "min_order_pence"> | undefined,
+  settings: Pick<Settings, "vat_registered" | "vat_rate_percent" | "deposit_percent" | "deposit_min_pence">,
+  addOns: AddOns = {},
+): Quote {
   if (!zone) return { ok: false, reason: "no_zone" };
-  const itemsPence = product.price_pence;
-  if (itemsPence < zone.min_order_pence) {
+  const extrasPence = (addOns.extras ?? []).reduce((sum, e) => sum + e.unitPence * e.qty, 0);
+  const itemsPence = product.price_pence + extrasPence;
+  const discountPence = Math.min(addOns.discountPence ?? 0, itemsPence);
+  if (itemsPence - discountPence < zone.min_order_pence) {
     return { ok: false, reason: "below_minimum", minOrderPence: zone.min_order_pence };
   }
   const deliveryPence = zone.charge_pence;
-  const totalPence = itemsPence + deliveryPence;
+  const totalPence = itemsPence - discountPence + deliveryPence;
   const depositPence = depositFor(totalPence, settings);
   return {
     ok: true,
     itemsPence,
+    extrasPence,
+    discountPence,
     deliveryPence,
     totalPence,
     vatPence: vatIncluded(totalPence, settings),

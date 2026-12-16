@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { DB } from "./db";
 import { formatGBP } from "./money";
 import { deliver, toE164, type Message } from "./notify";
-import { listProducts, listZones, type Business } from "./store";
+import { listExtras, listProducts, listZones, type Business } from "./store";
 
 export type SupportMessage = {
   id: number;
@@ -61,6 +61,7 @@ const PRODUCT_GUIDE = `
 How the booking system works (for hire companies):
 - Diary (admin home): upcoming bookings by date, with customer details, what's paid and what's owed. "Take balance now" charges the saved card. "Cancel" cancels a booking and frees the date.
 - Products, areas and settings: add or edit inflatables (name, price, how many you own, size, ages, indoor OK, PIPA tag and test expiry date). Bookings are blocked for dates after a PIPA test expires, so keep expiry dates up to date. Delivery areas are lists of postcode starts (e.g. S66, S65) with a delivery charge and a minimum order; customers outside every area can't book. Settings cover deposit percentage and minimum, how many days before the party the balance is taken, VAT, wind limit, weather and cancellation policy, contact details and the admin password.
+- Extras and packages (also on Products, areas and settings): extras are add-ons customers tick when booking (generator, crash mats, popcorn machine, party bags); set the price, how many you own (0 = no limit) and the most per booking, and the system stops more being booked on one day than you own. Packages are an inflatable plus chosen extras with a set saving, shown on that inflatable's page.
 - Prices customers see always include delivery for their postcode and VAT, as UK law expects. There are no card surcharges.
 - A booking: the customer picks a date on the calendar, enters their postcode and details, and pays a deposit by card. The date is held for a short time while they pay, so two people can't book the same inflatable for the same day. The card is saved and the balance is taken automatically a few days before the party; if their bank asks them to confirm, they're emailed a secure link.
 - Emails and texts: confirmation to the customer, a reminder two days before, a receipt when the balance is paid, and a new-booking alert to the hire company. The Emails and texts page lists every message and whether it was sent.
@@ -72,6 +73,7 @@ How the booking system works (for hire companies):
 export function systemPrompt(business: Business, db: DB): string {
   const products = listProducts(db, business.id);
   const zones = listZones(db, business.id);
+  const extras = listExtras(db, business.id);
   return `You are the help assistant inside a booking system for UK bouncy castle and inflatable hire companies. You are talking to staff at one hire company, through the Help page in their admin.
 
 ${PRODUCT_GUIDE}
@@ -82,6 +84,7 @@ This company's setup:
 - Own domain: ${business.custom_domain || "none"}
 - Deposit: ${business.deposit_percent}% (minimum ${formatGBP(business.deposit_min_pence)}); balance taken ${business.balance_due_days_before} days before; VAT registered: ${business.vat_registered ? `yes, ${business.vat_rate_percent}%` : "no"}
 - Products (${products.length}): ${products.map((p) => `${p.name} ${formatGBP(p.price_pence)}${p.active ? "" : " (hidden)"}${p.pipa_expiry ? `, PIPA test expires ${p.pipa_expiry}` : ""}`).join("; ") || "none yet"}
+- Extras (${extras.length}): ${extras.map((e) => `${e.name} ${formatGBP(e.price_pence)}`).join("; ") || "none yet"}
 - Delivery areas (${zones.length}): ${zones.map((z) => `${z.name} (${z.outward_codes}) ${formatGBP(z.charge_pence)}`).join("; ") || "none yet"}
 
 How to answer:

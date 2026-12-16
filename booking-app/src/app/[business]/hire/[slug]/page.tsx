@@ -4,7 +4,7 @@ import { BookingForm } from "@/components/BookingForm";
 import { getDb } from "@/lib/db";
 import { parsePostcode } from "@/lib/postcode";
 import { quote } from "@/lib/pricing";
-import { findZoneForOutward, getProductBySlug } from "@/lib/store";
+import { findZoneForOutward, getProductBySlug, listBundles, listExtras } from "@/lib/store";
 import { loadBusiness } from "@/lib/tenant";
 import { stripeEnabled } from "@/lib/stripe";
 
@@ -26,8 +26,10 @@ export default async function ProductPage({
   const pc = parsePostcode(postcode);
   const zone = pc ? findZoneForOutward(db, settings.id, pc.outward) : undefined;
   const q = quote(product, zone, settings);
+  const extras = listExtras(db, settings.id);
 
-  if (!pc || !q.ok) {
+  // Below the area's minimum order is fine here: extras or a package can bring it up.
+  if (!pc || !zone || (!q.ok && q.reason !== "below_minimum")) {
     return (
       <>
         <h1>{product.name}</h1>
@@ -54,7 +56,25 @@ export default async function ProductPage({
         product={{ id: product.id, slug: product.slug, name: product.name, indoorOk: Boolean(product.indoor_ok) }}
         postcode={pc.full}
         hasFullPostcode={pc.inward !== null}
-        quote={q}
+        pricing={{
+          productPence: product.price_pence,
+          zone: { charge_pence: zone.charge_pence, min_order_pence: zone.min_order_pence },
+          settings: {
+            vat_registered: settings.vat_registered,
+            vat_rate_percent: settings.vat_rate_percent,
+            deposit_percent: settings.deposit_percent,
+            deposit_min_pence: settings.deposit_min_pence,
+          },
+        }}
+        extras={extras.map((e) => ({
+          id: e.id, name: e.name, description: e.description, pricePence: e.price_pence, maxPerBooking: e.max_per_booking,
+        }))}
+        bundles={listBundles(db, settings.id, { productId: product.id })
+          .filter((b) => b.extras.every((i) => extras.some((e) => e.id === i.extra_id)))
+          .map((b) => ({
+          id: b.id, name: b.name, description: b.description, discountPence: b.discount_pence,
+          extras: b.extras.map((i) => ({ extraId: i.extra_id, qty: i.qty })),
+        }))}
         vatRegistered={Boolean(settings.vat_registered)}
         balanceDueDays={settings.balance_due_days_before}
         stripeOn={stripeEnabled()}

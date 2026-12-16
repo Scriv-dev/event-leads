@@ -2,10 +2,16 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { formatGBP } from "@/lib/money";
-import type { Quote } from "@/lib/pricing";
+import { quote } from "@/lib/pricing";
 
 type Day = { date: string; available: boolean; reason?: string };
-type OkQuote = Extract<Quote, { ok: true }>;
+export type FormExtra = { id: number; name: string; description: string; pricePence: number; maxPerBooking: number };
+export type FormBundle = { id: number; name: string; description: string; discountPence: number; extras: { extraId: number; qty: number }[] };
+export type PricingInputs = {
+  productPence: number;
+  zone: { charge_pence: number; min_order_pence: number };
+  settings: { vat_registered: number; vat_rate_percent: number; deposit_percent: number; deposit_min_pence: number };
+};
 
 const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
@@ -25,12 +31,25 @@ export function BookingForm(props: {
   product: { id: number; slug: string; name: string; indoorOk: boolean };
   postcode: string;
   hasFullPostcode: boolean;
-  quote: OkQuote;
+  pricing: PricingInputs;
+  extras: FormExtra[];
+  bundles: FormBundle[];
   vatRegistered: boolean;
   balanceDueDays: number;
   stripeOn: boolean;
 }) {
-  const { product, quote: q } = props;
+  const { product, pricing } = props;
+  const [bundleId, setBundleId] = useState<number | null>(null);
+  const [qty, setQty] = useState<Record<number, number>>({});
+  const [left, setLeft] = useState<Record<number, number | null>>({});
+  const bundle = props.bundles.find((b) => b.id === bundleId) ?? null;
+  const inBundle = (extraId: number) => bundle?.extras.find((i) => i.extraId === extraId)?.qty ?? 0;
+  const chosenQty = (extraId: number) => Math.max(qty[extraId] ?? 0, inBundle(extraId));
+  const picked = props.extras.filter((e) => chosenQty(e.id) > 0);
+  const q = quote({ price_pence: pricing.productPence }, pricing.zone, pricing.settings, {
+    extras: picked.map((e) => ({ unitPence: e.pricePence, qty: chosenQty(e.id) })),
+    discountPence: bundle?.discountPence ?? 0,
+  });
   const [month, setMonth] = useState(() => monthKey(new Date()));
   const [days, setDays] = useState<Day[] | null>(null);
   const [date, setDate] = useState<string | null>(null);
@@ -49,6 +68,20 @@ export function BookingForm(props: {
       live = false;
     };
   }, [month, product.id, refresh, props.base]);
+
+  useEffect(() => {
+    if (!date || props.extras.length === 0) return;
+    let live = true;
+    fetch(`${props.base}/api/availability?date=${date}`)
+      .then((r) => r.json())
+      .then((d) => live && setLeft(d.extrasLeft ?? {}))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [date, props.base, props.extras.length, refresh]);
+
+  const soldOut = (e: FormExtra) => date !== null && left[e.id] !== undefined && left[e.id] !== null && (left[e.id] as number) < Math.max(1, chosenQty(e.id));
 
   const leadingBlanks = useMemo(() => {
     const [y, m] = month.split("-").map(Number);
@@ -85,13 +118,15 @@ export function BookingForm(props: {
           agreedTerms: f.get("agreedTerms") === "on",
           signedName: f.get("signedName"),
           marketingOptIn: f.get("marketingOptIn") === "on",
+          extras: picked.map((e) => ({ extraId: e.id, qty: chosenQty(e.id) })),
+          bundleId,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError({ message: data.error ?? "Something went wrong. Please try again.", field: data.field });
-        if (data.field === "date") {
-          setDate(null);
+        if (data.field === "date" || data.field === "extras") {
+          if (data.field === "date") setDate(null);
           setRefresh((n) => n + 1); // someone may have just booked it: reload the calendar
         }
         return;
@@ -155,6 +190,69 @@ export function BookingForm(props: {
           {fieldError("date")}
           {date && <p className="notice notice-ok">{prettyDate(date)} is available.</p>}
         </section>
+
+        {(props.bundles.length > 0 || props.extras.length > 0) && (
+          <section className="card" style={{ marginTop: "1rem" }} aria-labelledby="extras-title">
+            <h2 id="extras-title">Packages and extras</h2>
+            {props.bundles.length > 0 && (
+              <fieldset className="packages">
+                <legend className="sr-only">Package</legend>
+                <label className="check">
+                  <input type="radio" name="bundle" checked={bundleId === null} onChange={() => setBundleId(null)} />
+                  <span>Just the {product.name}</span>
+                </label>
+                {props.bundles.map((b) => (
+                  <label key={b.id} className="check">
+                    <input type="radio" name="bundle" checked={bundleId === b.id} onChange={() => setBundleId(b.id)} />
+                    <span>
+                      <strong>{b.name}</strong> <span className="badge badge-ok">save {formatGBP(b.discountPence)}</span>
+                      <br />
+                      <span className="hint">{b.description}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {props.extras.map((e) => {
+              const included = inBundle(e.id) > 0;
+              const out = soldOut(e);
+              return (
+                <div key={e.id} className="extra-row">
+                  <label className="check" style={{ flex: 1 }}>
+                    <input
+                      type="checkbox"
+                      checked={chosenQty(e.id) > 0}
+                      disabled={included || (out && chosenQty(e.id) === 0)}
+                      onChange={(ev) => setQty({ ...qty, [e.id]: ev.target.checked ? 1 : 0 })}
+                    />
+                    <span>
+                      {e.name} <strong>{formatGBP(e.pricePence)}</strong>
+                      {e.maxPerBooking > 1 && <span className="hint"> each</span>}
+                      {included && <span className="badge badge-ok"> in your package</span>}
+                      {out && <span className="badge badge-error"> fully booked that day</span>}
+                      <br />
+                      <span className="hint">{e.description}</span>
+                    </span>
+                  </label>
+                  {e.maxPerBooking > 1 && chosenQty(e.id) > 0 && !included && (
+                    <label className="hint">
+                      How many{" "}
+                      <input
+                        type="number"
+                        min={1}
+                        max={e.maxPerBooking}
+                        value={qty[e.id] ?? 1}
+                        style={{ width: "4.5rem" }}
+                        onChange={(ev) => setQty({ ...qty, [e.id]: Math.min(e.maxPerBooking, Math.max(1, Number(ev.target.value) || 1)) })}
+                      />
+                    </label>
+                  )}
+                </div>
+              );
+            })}
+            {fieldError("extras")}
+          </section>
+        )}
 
         <section className="card" style={{ marginTop: "1rem" }}>
           <h2>Your details</h2>
@@ -262,8 +360,8 @@ export function BookingForm(props: {
           </p>
         )}
         <p style={{ marginTop: "1rem" }}>
-          <button className="btn" type="submit" disabled={submitting}>
-            {submitting ? "Please wait…" : `Pay ${formatGBP(q.depositPence)} deposit`}
+          <button className="btn" type="submit" disabled={submitting || !q.ok || picked.some(soldOut)}>
+            {submitting ? "Please wait…" : q.ok ? `Pay ${formatGBP(q.depositPence)} deposit` : "Pay deposit"}
           </button>
         </p>
         {!props.stripeOn && (
@@ -276,12 +374,29 @@ export function BookingForm(props: {
       <aside className="card summary" aria-label="Price summary">
         <h2 style={{ marginTop: 0 }}>Your price</h2>
         <p className="hint">{date ? prettyDate(date) : "Choose a date"} · {props.postcode}</p>
+        {!q.ok ? (
+          <p className="notice notice-warn">
+            There&apos;s a minimum order of {formatGBP(pricing.zone.min_order_pence)} for your area. Add an extra or a package to book.
+          </p>
+        ) : (
         <table>
           <tbody>
             <tr>
               <td>{product.name}</td>
-              <td>{formatGBP(q.itemsPence)}</td>
+              <td>{formatGBP(pricing.productPence)}</td>
             </tr>
+            {picked.map((e) => (
+              <tr key={e.id}>
+                <td>{chosenQty(e.id) > 1 ? `${chosenQty(e.id)} × ` : ""}{e.name}</td>
+                <td>{formatGBP(e.pricePence * chosenQty(e.id))}</td>
+              </tr>
+            ))}
+            {q.discountPence > 0 && (
+              <tr>
+                <td>{bundle?.name} saving</td>
+                <td>−{formatGBP(q.discountPence)}</td>
+              </tr>
+            )}
             <tr>
               <td>Delivery, setup and collection</td>
               <td>{q.deliveryPence ? formatGBP(q.deliveryPence) : "Free"}</td>
@@ -306,6 +421,7 @@ export function BookingForm(props: {
             </tr>
           </tbody>
         </table>
+        )}
         <p className="hint">
           The balance is taken automatically from the same card {props.balanceDueDays} days before your party. No card fees, no
           extras added later.

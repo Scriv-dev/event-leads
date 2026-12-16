@@ -1,13 +1,17 @@
 import crypto from "node:crypto";
 import type { DB } from "./db";
+import { formatGBP } from "./money";
 import { parsePostcode } from "./postcode";
 import { quote } from "./pricing";
 import {
   type Booking,
+  type Extra,
   type Product,
   findZoneForOutward,
   getBusiness,
   getProduct,
+  listBundles,
+  listExtras,
 } from "./store";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -57,6 +61,27 @@ export function bookedCount(db: DB, productId: number, date: string, now = new D
   return row.n;
 }
 
+/** How many of an extra are taken on a date, across confirmed bookings and unexpired holds. */
+export function extraBookedQty(db: DB, extraId: number, date: string, now = new Date()): number {
+  const row = db
+    .prepare(
+      `SELECT COALESCE(SUM(be.qty), 0) AS n FROM booking_extras be JOIN bookings b ON b.id = be.booking_id
+       WHERE be.extra_id = ? AND b.event_date = ?
+         AND (b.status = 'confirmed' OR (b.status = 'pending' AND b.hold_expires_at > ?))`,
+    )
+    .get(extraId, date, now.toISOString()) as { n: number };
+  return row.n;
+}
+
+/** How many of each extra are left on a date (null = no limit). */
+export function extrasLeft(db: DB, businessId: number, date: string, now = new Date()): Record<number, number | null> {
+  const out: Record<number, number | null> = {};
+  for (const e of listExtras(db, businessId)) {
+    out[e.id] = e.quantity === 0 ? null : Math.max(0, e.quantity - extraBookedQty(db, e.id, date, now));
+  }
+  return out;
+}
+
 export type DayAvailability = { date: string; available: boolean; reason?: "booked" | "unbookable" | "safety" };
 
 /** Availability for every day in a month ("2027-05"), so the calendar can grey out taken dates up front. */
@@ -87,6 +112,8 @@ export type BookingInput = {
   agreedTerms: boolean;
   signedName: string;
   marketingOptIn: boolean;
+  extras?: { extraId: number; qty: number }[];
+  bundleId?: number | null;
 };
 
 export const SURFACES = ["grass", "hard_standing", "indoor"] as const;
@@ -140,9 +167,15 @@ export function createBooking(
   const invalid = validate(input);
   if (invalid) return { ok: false, ...invalid };
 
+  const chosen = resolveExtras(db, businessId, product.id, input);
+  if ("error" in chosen) return { ok: false, error: chosen.error, field: "extras" };
+
   const settings = getBusiness(db, businessId)!;
   const zone = findZoneForOutward(db, businessId, pc.outward);
-  const q = quote(product, zone, settings);
+  const q = quote(product, zone, settings, {
+    extras: chosen.lines.map((l) => ({ unitPence: l.extra.price_pence, qty: l.qty })),
+    discountPence: chosen.discountPence,
+  });
   if (!q.ok) {
     return {
       ok: false,
@@ -150,7 +183,7 @@ export function createBooking(
       error:
         q.reason === "no_zone"
           ? `Sorry, we don't deliver to ${pc.outward} yet. Call ${settings.phone} and we'll see what we can do.`
-          : `There's a minimum order for your area.`,
+          : `There's a minimum order of ${formatGBP(q.minOrderPence ?? 0)} for your area. Add an extra or choose a bigger inflatable.`,
     };
   }
 
@@ -160,12 +193,17 @@ export function createBooking(
     if (bookedCount(db, product.id, input.date, now) >= product.quantity) {
       return { ok: false, error: "Sorry, that date has just been booked. Please choose another.", field: "date" };
     }
+    for (const l of chosen.lines) {
+      if (l.extra.quantity > 0 && extraBookedQty(db, l.extra.id, input.date, now) + l.qty > l.extra.quantity) {
+        return { ok: false, error: `Sorry, the ${l.extra.name.toLowerCase()} is fully booked on that date. Please untick it or choose another date.`, field: "extras" };
+      }
+    }
     const ref = newRef();
     db.prepare(
       `INSERT INTO bookings (business_id, ref, product_id, event_date, status, hold_expires_at, customer_name, customer_email,
         customer_phone, address_line, postcode, zone_id, surface, site_checks, signed_name, marketing_opt_in,
-        items_pence, delivery_pence, total_pence, vat_pence, deposit_pence, paid_pence, payment_mode)
-       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)`,
+        items_pence, delivery_pence, total_pence, vat_pence, deposit_pence, paid_pence, payment_mode, bundle_id, discount_pence)
+       VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`,
     ).run(
       businessId,
       ref,
@@ -188,11 +226,48 @@ export function createBooking(
       q.vatPence,
       q.depositPence,
       paymentMode,
+      chosen.bundleId,
+      q.discountPence,
     );
-    return { ok: true, booking: db.prepare("SELECT * FROM bookings WHERE ref = ?").get(ref) as Booking };
+    const booking = db.prepare("SELECT * FROM bookings WHERE ref = ?").get(ref) as Booking;
+    const addExtra = db.prepare("INSERT INTO booking_extras (booking_id, extra_id, name, qty, unit_pence) VALUES (?, ?, ?, ?, ?)");
+    for (const l of chosen.lines) addExtra.run(booking.id, l.extra.id, l.extra.name, l.qty, l.extra.price_pence);
+    return { ok: true, booking };
   });
 
   return tx.immediate();
+}
+
+type ChosenExtras = { lines: { extra: Extra; qty: number }[]; discountPence: number; bundleId: number | null } | { error: string };
+
+/** Checks the extras and package a customer picked belong to this company and this inflatable. */
+function resolveExtras(db: DB, businessId: number, productId: number, input: BookingInput): ChosenExtras {
+  const available = new Map(listExtras(db, businessId).map((e) => [e.id, e]));
+  const qty = new Map<number, number>();
+  for (const pick of input.extras ?? []) {
+    const n = Math.floor(Number(pick.qty));
+    if (!Number.isFinite(n) || n <= 0) continue;
+    if (!available.has(pick.extraId)) return { error: "One of the extras you picked isn't available any more. Please check them again." };
+    qty.set(pick.extraId, (qty.get(pick.extraId) ?? 0) + n);
+  }
+  let discountPence = 0;
+  let bundleId: number | null = null;
+  if (input.bundleId) {
+    const bundle = listBundles(db, businessId, { productId }).find((x) => x.id === input.bundleId);
+    if (!bundle || bundle.extras.some((i) => !available.has(i.extra_id))) {
+      return { error: "That package isn't available any more. Please choose again." };
+    }
+    for (const i of bundle.extras) qty.set(i.extra_id, Math.max(qty.get(i.extra_id) ?? 0, i.qty));
+    discountPence = bundle.discount_pence;
+    bundleId = bundle.id;
+  }
+  const lines: { extra: Extra; qty: number }[] = [];
+  for (const [id, n] of qty) {
+    const extra = available.get(id)!;
+    if (n > extra.max_per_booking) return { error: `You can have up to ${extra.max_per_booking} × ${extra.name} on one booking.` };
+    lines.push({ extra, qty: n });
+  }
+  return { lines, discountPence, bundleId };
 }
 
 /** Marks the deposit as paid and confirms the booking. Safe to call more than once. */

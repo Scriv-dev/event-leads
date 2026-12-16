@@ -1,9 +1,10 @@
 import { AdminNav } from "@/components/AdminNav";
 import { getDb } from "@/lib/db";
-import { listProducts, listZones, type Product, type Zone } from "@/lib/store";
+import { listBundles, listExtras, listProducts, listZones, type Bundle, type Extra, type Product, type Zone } from "@/lib/store";
 import { requireAdmin } from "@/lib/tenant";
 import { todayISO, addDaysISO } from "@/lib/bookings";
-import { deleteZoneAction, saveProductAction, saveSettingsAction, saveZoneAction } from "../actions";
+import { deleteZoneAction, saveBundleAction, saveExtraAction, saveProductAction, saveSettingsAction, saveZoneAction } from "../actions";
+import { formatGBP } from "@/lib/money";
 
 const pounds = (p: number) => (p / 100).toFixed(2);
 
@@ -65,9 +66,70 @@ function ZoneForm({ z, slug }: { z?: Zone; slug: string }) {
   );
 }
 
+function ExtraForm({ e, slug }: { e?: Extra; slug: string }) {
+  const k = `x${e?.id ?? "new"}`;
+  return (
+    <form action={saveExtraAction} className="card" style={{ marginBottom: "1rem" }}>
+      <input type="hidden" name="id" value={e?.id ?? ""} />
+      <input type="hidden" name="business" value={slug} />
+      <h3>{e ? e.name : "Add an extra"}</h3>
+      <div className="grid">
+        <div className="field"><label htmlFor={`${k}n`}>Name</label><input id={`${k}n`} name="name" type="text" defaultValue={e?.name} required /></div>
+        <div className="field"><label htmlFor={`${k}p`}>Price (£ each)</label><input id={`${k}p`} name="price" type="text" inputMode="decimal" defaultValue={e ? pounds(e.price_pence) : ""} required /></div>
+        <div className="field"><label htmlFor={`${k}q`}>How many you own <span className="hint">(0 = no limit)</span></label><input id={`${k}q`} name="quantity" type="number" min={0} defaultValue={e?.quantity ?? 1} /></div>
+        <div className="field"><label htmlFor={`${k}m`}>Most per booking</label><input id={`${k}m`} name="max_per_booking" type="number" min={1} defaultValue={e?.max_per_booking ?? 1} /></div>
+      </div>
+      <div className="field"><label htmlFor={`${k}d`}>Description</label><input id={`${k}d`} name="description" type="text" defaultValue={e?.description} /></div>
+      <label className="check"><input type="checkbox" name="active" defaultChecked={e ? Boolean(e.active) : true} /> Offer on the website</label>
+      <button className="btn btn-small" type="submit">{e ? "Save" : "Add extra"}</button>
+    </form>
+  );
+}
+
+function BundleForm({ b, slug, products, extras }: { b?: Bundle; slug: string; products: Product[]; extras: Extra[] }) {
+  const k = `b${b?.id ?? "new"}`;
+  const product = products.find((p) => p.id === b?.product_id);
+  const full = product ? product.price_pence + extras.filter((e) => b?.extras.some((i) => i.extra_id === e.id)).reduce((t, e) => t + e.price_pence, 0) : 0;
+  return (
+    <form action={saveBundleAction} className="card" style={{ marginBottom: "1rem" }}>
+      <input type="hidden" name="id" value={b?.id ?? ""} />
+      <input type="hidden" name="business" value={slug} />
+      <h3>
+        {b ? b.name : "Add a package"}
+        {b && product && <span className="hint"> · {formatGBP(full - b.discount_pence)} instead of {formatGBP(full)} (before delivery)</span>}
+      </h3>
+      <div className="grid">
+        <div className="field"><label htmlFor={`${k}n`}>Package name</label><input id={`${k}n`} name="name" type="text" defaultValue={b?.name} required /></div>
+        <div className="field">
+          <label htmlFor={`${k}p`}>Inflatable</label>
+          <select id={`${k}p`} name="product_id" defaultValue={b?.product_id ?? ""} required>
+            <option value="" disabled>Choose one</option>
+            {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </div>
+        <div className="field"><label htmlFor={`${k}s`}>Saving (£)</label><input id={`${k}s`} name="discount" type="text" inputMode="decimal" defaultValue={b ? pounds(b.discount_pence) : "0"} /></div>
+      </div>
+      <fieldset style={{ border: 0, padding: 0 }}>
+        <legend>Extras included</legend>
+        {extras.map((e) => (
+          <label key={e.id} className="check">
+            <input type="checkbox" name="extra_ids" value={e.id} defaultChecked={b?.extras.some((i) => i.extra_id === e.id)} /> {e.name} ({formatGBP(e.price_pence)})
+          </label>
+        ))}
+      </fieldset>
+      <div className="field"><label htmlFor={`${k}d`}>Description</label><input id={`${k}d`} name="description" type="text" defaultValue={b?.description} /></div>
+      <label className="check"><input type="checkbox" name="active" defaultChecked={b ? Boolean(b.active) : true} /> Offer on the website</label>
+      <button className="btn btn-small" type="submit">{b ? "Save" : "Add package"}</button>
+    </form>
+  );
+}
+
 export default async function SetupPage({ params }: { params: Promise<{ business: string }> }) {
   const s = await requireAdmin((await params).business);
   const db = getDb();
+  const products = listProducts(db, s.id, { includeInactive: true });
+  const extras = listExtras(db, s.id, { includeInactive: true });
+  const bundles = listBundles(db, s.id, { includeInactive: true });
   return (
     <>
       <AdminNav slug={s.slug} current="/setup" />
@@ -76,6 +138,16 @@ export default async function SetupPage({ params }: { params: Promise<{ business
       <p className="hint">Inflatables whose PIPA test will have run out can&apos;t be booked for that date.</p>
       {listProducts(db, s.id, { includeInactive: true }).map((p) => <ProductForm key={p.id} p={p} slug={s.slug} />)}
       <ProductForm slug={s.slug} />
+
+      <h1>Extras</h1>
+      <p className="hint">Add-ons customers can tick when booking, like a generator, safety mats or a popcorn machine. We stop people booking more than you own on the same day.</p>
+      {extras.map((e) => <ExtraForm key={e.id} e={e} slug={s.slug} />)}
+      <ExtraForm slug={s.slug} />
+
+      <h1>Packages</h1>
+      <p className="hint">An inflatable plus some extras for a set saving. Customers see the package on that inflatable&apos;s page.</p>
+      {bundles.map((b) => <BundleForm key={b.id} b={b} slug={s.slug} products={products} extras={extras} />)}
+      {products.length > 0 && <BundleForm slug={s.slug} products={products} extras={extras} />}
 
       <h1>Delivery areas</h1>
       <p className="hint">Customers see prices with delivery included as soon as they enter their postcode.</p>

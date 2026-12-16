@@ -5,7 +5,7 @@
 
 import type { DB } from "./db";
 import { formatGBP } from "./money";
-import type { Booking, Product, Settings } from "./store";
+import type { Booking, BookingExtra, Product, Settings } from "./store";
 
 export type Channel = "email" | "sms";
 export type Message = { kind: string; channel: Channel; to: string; subject: string; body: string };
@@ -34,12 +34,18 @@ function appUrl() {
   return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 }
 
-type Ctx = { booking: Booking; product: Product; settings: Settings };
+type Ctx = { booking: Booking; product: Product; settings: Settings; extras?: BookingExtra[] };
 
-function details({ booking: b, product: p }: Ctx) {
+export function extrasLine(extras: BookingExtra[] = []): string {
+  return extras.map((e) => `${e.qty > 1 ? `${e.qty} × ` : ""}${e.name}`).join(", ");
+}
+
+function details({ booking: b, product: p, extras }: Ctx) {
   return [
     `Booking reference: ${b.ref}`,
     `Inflatable: ${p.name}`,
+    ...(extras?.length ? [`Extras: ${extrasLine(extras)}`] : []),
+    ...(b.discount_pence ? [`Package saving: ${formatGBP(b.discount_pence)}`] : []),
     `Date: ${prettyDate(b.event_date)}`,
     `Address: ${b.address_line}, ${b.postcode}`,
     `Total: ${formatGBP(b.total_pence)}${b.vat_pence ? ` (includes ${formatGBP(b.vat_pence)} VAT)` : ""}`,

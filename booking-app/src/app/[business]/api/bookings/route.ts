@@ -35,6 +35,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ busines
     agreedTerms: body.agreedTerms === true,
     signedName: str(body.signedName),
     marketingOptIn: body.marketingOptIn === true,
+    extras: Array.isArray(body.extras)
+      ? body.extras.slice(0, 50).map((e: { extraId?: unknown; qty?: unknown }) => ({ extraId: Number(e?.extraId), qty: Number(e?.qty) }))
+      : [],
+    bundleId: body.bundleId ? Number(body.bundleId) : null,
   };
 
   const useStripe = stripeEnabled();

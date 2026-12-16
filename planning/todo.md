@@ -39,7 +39,8 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 - [x] Daily job to take balances automatically and send reminders
 - [ ] Connect Resend (email) and Twilio (texts) and send test messages
 - [ ] Set up a scheduler to run the daily job
-- [ ] Extras and bundles in one booking
+- [x] Extras and packages (an inflatable plus extras for a set saving), with stock checks per day
+- [ ] Several inflatables in one booking
 - [x] Support more than one hire company: separate sites, logins, data and Stripe accounts, plus a platform page to add companies
 - [x] Stripe Connect sign-up flow so hire companies connect their own Stripe account (needs real Stripe test keys to try for real)
 - [x] Forgotten-password reset for hire companies

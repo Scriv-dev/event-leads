@@ -88,6 +88,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   balance_payment_link TEXT,
   reminder_sent_at TEXT,
   balance_attempted_on TEXT,
+  bundle_id INTEGER,                        -- package deal chosen, if any
+  discount_pence INTEGER NOT NULL DEFAULT 0, -- package saving; total = items - discount + delivery
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS bookings_product_date ON bookings(product_id, event_date, status);
@@ -107,6 +109,48 @@ CREATE TABLE IF NOT EXISTS messages (
   created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 CREATE INDEX IF NOT EXISTS messages_business ON messages(business_id, id);
+
+-- Add-ons a customer can tick when booking (generator, safety mats, popcorn machine...).
+-- quantity = how many the company owns (0 = no limit, e.g. party bags). One booking can take up to max_per_booking.
+CREATE TABLE IF NOT EXISTS extras (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES businesses(id),
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  price_pence INTEGER NOT NULL CHECK (price_pence >= 0),
+  quantity INTEGER NOT NULL DEFAULT 1 CHECK (quantity >= 0),
+  max_per_booking INTEGER NOT NULL DEFAULT 1 CHECK (max_per_booking >= 1),
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS extras_business ON extras(business_id);
+
+-- Package deals: an inflatable plus some extras for a set saving.
+CREATE TABLE IF NOT EXISTS bundles (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES businesses(id),
+  product_id INTEGER NOT NULL REFERENCES products(id),
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  discount_pence INTEGER NOT NULL DEFAULT 0 CHECK (discount_pence >= 0),
+  active INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS bundle_extras (
+  bundle_id INTEGER NOT NULL REFERENCES bundles(id) ON DELETE CASCADE,
+  extra_id INTEGER NOT NULL REFERENCES extras(id),
+  qty INTEGER NOT NULL DEFAULT 1 CHECK (qty >= 1),
+  PRIMARY KEY (bundle_id, extra_id)
+);
+
+-- Extras on each booking, with the name and price at the time of booking.
+CREATE TABLE IF NOT EXISTS booking_extras (
+  booking_id INTEGER NOT NULL REFERENCES bookings(id),
+  extra_id INTEGER NOT NULL REFERENCES extras(id),
+  name TEXT NOT NULL,
+  qty INTEGER NOT NULL CHECK (qty >= 1),
+  unit_pence INTEGER NOT NULL,
+  PRIMARY KEY (booking_id, extra_id)
+);
+CREATE INDEX IF NOT EXISTS booking_extras_extra ON booking_extras(extra_id);
 
 -- Help chat between a hire company and the platform: the company, the AI assistant, or the platform owner.
 CREATE TABLE IF NOT EXISTS support_messages (
@@ -150,6 +194,20 @@ export function seedDemoBusiness(db: DB, slug: string, name: string, adminPasswo
   product.run(id, "superhero-castle", "Superhero Castle", "Bright castle with a superhero theme and covered roof.", 7500, 2, "12ft x 15ft", "Ages 3-10", 1, "DEMO-0002", "2027-03-31");
   product.run(id, "assault-course", "30ft Assault Course", "Race your friends through tunnels, pop-ups and a slide.", 15000, 1, "30ft x 10ft", "Ages 5+ and adults", 0, "DEMO-0003", "2027-01-15");
   product.run(id, "toddler-soft-play", "Toddler Soft Play Set", "Soft play shapes and a small ball pond.", 6000, 3, "3m x 3m", "Ages 0-4", 1, "", null);
+  const extra = db.prepare("INSERT INTO extras (business_id, name, description, price_pence, quantity, max_per_booking) VALUES (?, ?, ?, ?, ?, ?)");
+  const generator = extra.run(id, "Petrol generator", "For parties with no power socket within 25 metres.", 3500, 2, 1).lastInsertRowid;
+  extra.run(id, "Safety crash mats", "Extra soft mats along the front.", 1000, 4, 1);
+  const popcorn = extra.run(id, "Popcorn machine", "With enough kernels for 50 portions.", 3000, 1, 1).lastInsertRowid;
+  const ballPit = extra.run(id, "Ball pit", "Square ball pit with 1,000 balls.", 2500, 2, 1).lastInsertRowid;
+  extra.run(id, "Party bags", "Filled party bags, priced each.", 250, 0, 30);
+  void generator;
+  const princess = db.prepare("SELECT id FROM products WHERE business_id = ? AND slug = 'princess-castle'").get(id) as { id: number };
+  const bundle = db
+    .prepare("INSERT INTO bundles (business_id, product_id, name, description, discount_pence) VALUES (?, ?, ?, ?, ?)")
+    .run(id, princess.id, "Princess party package", "Princess Castle with a ball pit and popcorn machine.", 1000).lastInsertRowid;
+  const be = db.prepare("INSERT INTO bundle_extras (bundle_id, extra_id, qty) VALUES (?, ?, 1)");
+  be.run(bundle, ballPit);
+  be.run(bundle, popcorn);
   const zone = db.prepare("INSERT INTO delivery_zones (business_id, name, outward_codes, charge_pence, min_order_pence) VALUES (?, ?, ?, ?, ?)");
   zone.run(id, "Sheffield central", "S1,S2,S3,S4,S5,S6,S7,S8,S9,S10,S11,S12,S13,S14,S17", 0, 0);
   zone.run(id, "Rotherham and Maltby", "S60,S61,S62,S63,S65,S66", 1500, 7500);
@@ -161,6 +219,8 @@ export function seedDemoBusiness(db: DB, slug: string, name: string, adminPasswo
 const ADDED_COLUMNS: [table: string, column: string, definition: string][] = [
   ["businesses", "custom_domain", "TEXT"],
   ["businesses", "session_version", "INTEGER NOT NULL DEFAULT 1"],
+  ["bookings", "bundle_id", "INTEGER"],
+  ["bookings", "discount_pence", "INTEGER NOT NULL DEFAULT 0"],
 ];
 
 function migrate(db: DB) {
