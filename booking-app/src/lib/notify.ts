@@ -162,7 +162,7 @@ export const templates = {
   },
 };
 
-async function deliver(m: Message): Promise<{ status: "sent" | "test" | "failed"; error?: string }> {
+export async function deliver(m: Message): Promise<{ status: "sent" | "test" | "failed"; error?: string }> {
   try {
     if (m.channel === "email") {
       if (!emailEnabled()) return { status: "test" };

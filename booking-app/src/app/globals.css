@@ -102,3 +102,9 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible, .day:focus-visibl
 .badge-error { background: var(--error-soft); color: var(--error); }
 .admin-nav { display: flex; gap: 1rem; margin-bottom: 1rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Help chat */
+.support-thread { display: grid; gap: 0.6rem; margin-top: 1rem; }
+.support-msg { padding: 0.8rem 1rem; max-width: 46rem; }
+.support-company { justify-self: end; background: var(--brand-soft, #eef4ff); }
+.support-owner { border-left: 4px solid var(--brand); }

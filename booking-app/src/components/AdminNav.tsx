@@ -6,9 +6,10 @@ const PAGES = [
   { path: "/setup", label: "Products, areas and settings" },
   { path: "/messages", label: "Emails and texts" },
   { path: "/payments", label: "Card payments" },
+  { path: "/help", label: "Help" },
 ];
 
-export function AdminNav({ slug, current }: { slug: string; current: "" | "/setup" | "/messages" | "/payments" }) {
+export function AdminNav({ slug, current }: { slug: string; current: "" | "/setup" | "/messages" | "/payments" | "/help" }) {
   return (
     <nav className="admin-nav" aria-label="Admin">
       {PAGES.map((p) =>

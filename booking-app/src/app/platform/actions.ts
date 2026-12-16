@@ -7,7 +7,9 @@ import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { hashPassword } from "@/lib/auth";
 import { getDb, seedDemoBusiness } from "@/lib/db";
-import { getBusinessBySlug, RESERVED_SLUGS, SLUG_RE } from "@/lib/store";
+import { getBusiness, getBusinessBySlug, RESERVED_SLUGS, SLUG_RE } from "@/lib/store";
+import { sendAll } from "@/lib/notify";
+import { ownerReply } from "@/lib/support";
 
 async function requirePlatform() {
   const password = process.env.PLATFORM_PASSWORD;
@@ -69,4 +71,20 @@ export async function setCustomDomainAction(f: FormData) {
     return; // already used by another company
   }
   revalidatePath("/platform");
+}
+
+export async function ownerReplyAction(f: FormData) {
+  await requirePlatform();
+  const businessId = parseInt(String(f.get("business_id") ?? ""), 10);
+  const message = String(f.get("message") ?? "");
+  const db = getDb();
+  const business = Number.isFinite(businessId) ? getBusiness(db, businessId) : undefined;
+  if (business && ownerReply(db, business.id, message) && business.email) {
+    const link = `${(process.env.APP_URL ?? "http://localhost:3000").replace(/\/$/, "")}/${business.slug}/admin/help`;
+    await sendAll(db, business.id, null, [
+      { kind: "support_reply", channel: "email", to: business.email, subject: "We've replied to your help message",
+        body: `Hello ${business.business_name},\n\nWe've replied to your message on the Help page:\n\n${message.trim()}\n\nSee the conversation: ${link}` },
+    ]);
+  }
+  revalidatePath("/platform/support");
 }

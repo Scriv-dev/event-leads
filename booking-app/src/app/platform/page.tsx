@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { listBusinesses } from "@/lib/store";
+import { listOpenFlags } from "@/lib/support";
 import { setCustomDomainAction, setStripeAccountAction } from "./actions";
 import { CreateBusinessForm } from "./CreateBusinessForm";
 
@@ -13,9 +14,11 @@ export default function PlatformPage() {
       n: number;
     }[]).map((r) => [r.business_id, r.n]),
   );
+  const openCount = listOpenFlags(db).length;
   return (
     <main className="container">
       <h1>Hire companies</h1>
+      <p><Link href="/platform/support">Support inbox</Link>{openCount > 0 && <> · <span className="badge badge-warn">{openCount} need you</span></>}</p>
       <p className="hint">Each company has its own site, admin login, products, delivery areas, bookings and Stripe account.</p>
       <div style={{ overflowX: "auto" }}>
         <table className="table" style={{ marginBottom: "2rem" }}>

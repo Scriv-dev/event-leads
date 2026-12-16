@@ -46,4 +46,6 @@ Tick items off as they're done (`- [x]`). Do them roughly in order: each stage f
 - [x] Hire companies' own domains (e.g. www.creamcastles.co.uk)
 - [ ] Choose hosting (UK or EU data centre) and put it online
 - [ ] Show it to hire companies
-- [ ] Idea: an AI assistant that reads customers' messages and alerts the hire company straight away about anything to do with a booking or money (see [features.md](features.md))
+- [x] AI help chat for hire companies: answers how-to questions, alerts the platform owner immediately about bookings or money
+- [ ] Add an Anthropic API key and try the AI help chat for real
+- [ ] Later: the same idea for parents' messages to hire companies (see [features.md](features.md))

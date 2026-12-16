@@ -14,6 +14,7 @@ import { getBookingByRef, getBusinessBySlug, getProduct } from "@/lib/store";
 import { completeReset, requestReset, setPassword } from "@/lib/passwords";
 import { requireAdmin } from "@/lib/tenant";
 import { startConnectOnboarding, stripeEnabled } from "@/lib/stripe";
+import { askSupport, MAX_MESSAGE_LENGTH } from "@/lib/support";
 
 const text = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const int = (f: FormData, k: string, fallback = 0) => {
@@ -201,4 +202,16 @@ export async function connectStripeAction(f: FormData) {
     getDb().prepare("UPDATE businesses SET stripe_account_id = ? WHERE id = ?").run(accountId, business.id);
   }
   redirect(url);
+}
+
+export type HelpState = { error?: string; flagged?: boolean; sentAt?: number };
+
+export async function askHelpAction(_: HelpState, f: FormData): Promise<HelpState> {
+  const business = await requireAdmin(text(f, "business"));
+  const message = text(f, "message");
+  if (!message) return { error: "Type your question first." };
+  if (message.length > MAX_MESSAGE_LENGTH) return { error: `Please keep it under ${MAX_MESSAGE_LENGTH} characters.` };
+  const { flagged } = await askSupport(getDb(), business, message);
+  revalidatePath(`/${business.slug}/admin/help`);
+  return { flagged, sentAt: Date.now() };
 }

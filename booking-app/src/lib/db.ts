@@ -108,6 +108,21 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_business ON messages(business_id, id);
 
+-- Help chat between a hire company and the platform: the company, the AI assistant, or the platform owner.
+CREATE TABLE IF NOT EXISTS support_messages (
+  id INTEGER PRIMARY KEY,
+  business_id INTEGER NOT NULL REFERENCES businesses(id),
+  sender TEXT NOT NULL CHECK (sender IN ('company','ai','owner')),
+  body TEXT NOT NULL,
+  flagged INTEGER NOT NULL DEFAULT 0,      -- 1 = about a booking or money: the owner was alerted
+  topic TEXT,
+  summary TEXT,
+  alert_status TEXT,                       -- sent / test / failed / none, for flagged messages
+  resolved_at TEXT,                        -- set when the owner replies
+  created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+);
+CREATE INDEX IF NOT EXISTS support_business ON support_messages(business_id, id);
+
 CREATE TABLE IF NOT EXISTS password_resets (
   id INTEGER PRIMARY KEY,
   business_id INTEGER NOT NULL REFERENCES businesses(id),

@@ -10,6 +10,7 @@ const KIND: Record<string, string> = {
   balance_paid: "Balance paid receipt",
   balance_link: "Balance: customer must confirm",
   password_reset: "Admin password reset link",
+  support_reply: "Reply to your help message",
 };
 
 export default async function MessagesPage({ params }: { params: Promise<{ business: string }> }) {
