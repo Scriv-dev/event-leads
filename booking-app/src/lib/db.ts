@@ -1,9 +1,55 @@
-import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { hashPassword } from "./auth";
 
-export type DB = Database.Database;
+// Node's built-in SQLite, wrapped so the rest of the app keeps a small, familiar interface:
+// prepare/exec, pragma, and transaction(fn)() / transaction(fn).immediate().
+type Transaction<T> = (() => T) & { immediate: () => T };
+
+export class DB {
+  private readonly raw: DatabaseSync;
+  private depth = 0;
+
+  constructor(file: string) {
+    this.raw = new DatabaseSync(file);
+  }
+
+  prepare(sql: string) {
+    return this.raw.prepare(sql);
+  }
+
+  exec(sql: string): void {
+    this.raw.exec(sql);
+  }
+
+  pragma(setting: string): void {
+    this.raw.exec(`PRAGMA ${setting}`);
+  }
+
+  close(): void {
+    this.raw.close();
+  }
+
+  transaction<T>(fn: () => T): Transaction<T> {
+    const run = (begin: string): T => {
+      if (this.depth > 0) return fn(); // already inside a transaction: join it
+      this.raw.exec(begin);
+      this.depth++;
+      try {
+        const result = fn();
+        this.raw.exec("COMMIT");
+        return result;
+      } catch (err) {
+        if (this.raw.isTransaction) this.raw.exec("ROLLBACK");
+        throw err;
+      } finally {
+        this.depth--;
+      }
+    };
+    return Object.assign(() => run("BEGIN"), { immediate: () => run("BEGIN IMMEDIATE") });
+  }
+}
 
 // One database holds every hire company. Each row of products, delivery areas, bookings and
 // messages belongs to one business, and every query filters by business_id.
@@ -269,7 +315,7 @@ declare global {
 
 export function openDb(file: string, opts: { seedDemo?: boolean } = {}): DB {
   if (file !== ":memory:") fs.mkdirSync(path.dirname(file), { recursive: true });
-  const db = new Database(file);
+  const db = new DB(file);
   db.pragma("journal_mode = WAL");
   db.pragma("foreign_keys = ON");
   db.pragma("busy_timeout = 5000");
